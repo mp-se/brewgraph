@@ -64,7 +64,10 @@ export const useVesselStore = defineStore('vesselStore', {
       } else if (method === 'create') {
         const vessel = await this.getVessel(vesselId)
         if (vessel && vessel.id) {
-          this.vessels.push(vessel)
+          // The list refetch after the create call can already hold this vessel.
+          const idx = this.vessels.findIndex((v) => v.id === vesselId)
+          if (idx !== -1) this.vessels.splice(idx, 1, vessel)
+          else this.vessels.push(vessel)
           logDebug('vesselStore.processEvent()', 'Added vessel with', vesselId)
           global.updatedVesselData += 1
         }

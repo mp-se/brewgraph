@@ -148,6 +148,18 @@ export function levelSeries(pours: readonly PourRecord[]): LevelPoint[] {
     }))
 }
 
+/**
+ * Vertical range, in litres, of the level chart: from 0, or from the lowest level when a keg went
+ * below zero, up to the vessel capacity or the highest level.
+ */
+export function levelAxisRange(points: readonly LevelPoint[], capacity: number): { min: number; max: number } {
+  const levels = points.map((p) => p.level)
+  return {
+    min: Math.min(0, ...levels),
+    max: Math.max(Number.isFinite(capacity) ? capacity : 0, ...levels)
+  }
+}
+
 /** Litres and pour count per day over non-excluded pours, oldest day first; days without pours are absent. */
 export function dailyTotals(pours: readonly PourRecord[], timeZone: string): DayTotal[] {
   const totals = new Map<string, DayTotal>()

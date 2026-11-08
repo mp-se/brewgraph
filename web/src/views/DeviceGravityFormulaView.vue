@@ -10,7 +10,7 @@
 -->
 
 <template>
-  <div class="app-page">
+  <div class="app-page app-page--form">
     <AppPageHeader :title="device ? `Gravity formula · ${device.name}` : 'Gravity formula'" />
     <template v-if="device != null">
       <form class="legacy-device-form" novalidate @submit.prevent="save">

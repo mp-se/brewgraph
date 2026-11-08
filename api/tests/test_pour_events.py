@@ -116,7 +116,9 @@ def test_pour_can_be_dated(app_client):
 
     bottles = _setup_bottle_vessel(app_client)
     r = app_client.post(
-        f"/vessels/{bottles}/pours/bottles", json={"bottleCount": 1, "createdAt": when}, headers=headers,
+        f"/vessels/{bottles}/pours/bottles",
+        json={"bottleCount": 1, "createdAt": when},
+        headers=headers,
     )
     assert r.status_code == 201
     assert r.json()["createdAt"].startswith("2026-03-02T18:30:00")

@@ -11,7 +11,10 @@
 import json
 import uuid
 
+import pytest
+
 from core.config import get_settings
+from core.schemas.envelope import max_envelope_bytes
 from oss.gravity_formula import GRAVITY_FORMULA_MAX_LENGTH
 from tests.conftest import truncate_database
 
@@ -671,10 +674,9 @@ def test_config_over_the_size_cap_is_rejected(app_client):
     assert json.loads(r.text)["error"] == "payload_too_large"
 
 
-def test_config_cap_is_configurable(app_client, monkeypatch):
+@pytest.mark.usefixtures("app_client")
+def test_config_cap_is_configurable(monkeypatch):
     """The cap comes from MAX_ENVELOPE_BYTES, so an operator can raise it."""
-    from core.schemas.envelope import max_envelope_bytes
-
     get_settings.cache_clear()
     monkeypatch.setenv("MAX_ENVELOPE_BYTES", "64")
     try:
@@ -718,15 +720,16 @@ def test_formula_unit_explicit_values_and_null_reset(app_client):
     assert _unit(device) == "sg"
     url = f"/devices/{device.json()['id']}"
 
-    assert _unit(app_client.patch(url, json={"gravityFormulaUnit": "plato"}, headers=headers)) == "plato"
+    def patch_device(body):
+        return app_client.patch(url, json=body, headers=headers)
+
+    assert _unit(patch_device({"gravityFormulaUnit": "plato"})) == "plato"
     # An unrelated update leaves the stored unit alone.
-    assert _unit(app_client.patch(url, json={"description": "x"}, headers=headers)) == "plato"
-    assert _unit(app_client.patch(url, json={"gravityFormulaUnit": None}, headers=headers)) == "plato"
-    sg_named = app_client.patch(
-        url, json={"gravityFormulaUnit": "sg", "name": "[SG] Plain"}, headers=headers
-    )
+    assert _unit(patch_device({"description": "x"})) == "plato"
+    assert _unit(patch_device({"gravityFormulaUnit": None})) == "plato"
+    sg_named = patch_device({"gravityFormulaUnit": "sg", "name": "[SG] Plain"})
     assert _unit(sg_named) == "sg"
-    assert _unit(app_client.patch(url, json={"gravityFormulaUnit": None}, headers=headers)) == "sg"
+    assert _unit(patch_device({"gravityFormulaUnit": None})) == "sg"
 
     assert app_client.patch(
         url, json={"gravityFormulaUnit": "brix"}, headers=headers
@@ -734,7 +737,7 @@ def test_formula_unit_explicit_values_and_null_reset(app_client):
 
 
 def test_formula_unit_is_the_users_choice_on_every_gravity_device(app_client):
-    """SG and plato are both accepted on Gravitymon and iSpindel; null returns the family default."""
+    """SG and plato are both accepted on Gravitymon and iSpindel; null gives the family default."""
     test_init()
     for index, device_type in enumerate(("gravitymon", "ispindel")):
         device = _post_calibrated(

@@ -86,8 +86,18 @@ export interface BrewGraphBatchRecord {
   fermentationSteps: string
   gravity: BrewGraphGravityRecord[]
   pressure: BrewGraphPressureRecord[]
+  /** Beer and chamber probe readings; only a BrewLogger import carries them here. */
+  temperature?: BrewGraphTemperatureRecord[]
   /** Present at `archive` and `backup` depth; older files may not carry it. */
   batchNotes?: BrewGraphBatchNoteRecord[]
+}
+
+export interface BrewGraphTemperatureRecord {
+  tempType: 'beer' | 'chamber'
+  temperature: number
+  excluded: boolean
+  createdAt: string
+  deviceId: string | null
 }
 
 export interface BrewGraphBatchNoteRecord {
@@ -184,6 +194,9 @@ export interface BrewLoggerGravityRecord {
   id: number
   batchId: number
   temperature: number
+  /** Probe values from a chamber controller; an exact 0 or null means no value. */
+  beerTemperature?: number | null
+  chamberTemperature?: number | null
   gravity: number
   velocity: number
   angle: number

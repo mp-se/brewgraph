@@ -42,10 +42,10 @@ READING_CASES = [
 ]
 
 
-@pytest.mark.parametrize("parent,factory,kind,create,patch,field", READING_CASES)
-def test_reading_patch_through_other_parent_is_not_found(
-        app_client, parent, factory, kind, create, patch, field):  # noqa: F811
+@pytest.mark.parametrize("case", READING_CASES)
+def test_reading_patch_through_other_parent_is_not_found(app_client, case):  # noqa: F811
     """PATCH of a reading via a different parent returns 404 and leaves the reading alone."""
+    parent, factory, kind, create, patch, field = case
     truncate_database()
     owner, other = factory(app_client, "A"), factory(app_client, "B")
     r = app_client.post(f"/{parent}/{owner}/{kind}", json=create, headers=HDR)
@@ -96,4 +96,3 @@ def test_fermentation_step_delete_through_other_batch(app_client):  # noqa: F811
 
     after = app_client.get(f"/batches/{owner}/fermentation-steps", headers=HDR).json()
     assert len(after["items"] if isinstance(after, dict) else after) == 1
-

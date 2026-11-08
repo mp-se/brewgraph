@@ -343,6 +343,21 @@ describe('useTapStore', () => {
       expect(store.taps.length).toBe(1)
     })
 
+    it('does not duplicate a tap already in the list when the create event lands', async () => {
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({ ...TAP, id: 't3', name: 'New Tap' })
+      })
+
+      const store = useTapStore()
+      store.taps = [{ id: 't3', name: 'New Tap' }]
+
+      await store.processEvent('create', 't3')
+
+      expect(store.taps.length).toBe(1)
+    })
+
     it('adds tap on create event', async () => {
       global.fetch = vi.fn().mockResolvedValueOnce({
         ok: true,

@@ -10,7 +10,7 @@
 -->
 
 <template>
-  <div class="app-page">
+  <div class="app-page app-page--form">
     <AppPageHeader title="Settings" />
 
     <form @submit.prevent="saveSettings" class="app-validation" novalidate>

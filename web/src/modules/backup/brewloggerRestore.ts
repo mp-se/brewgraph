@@ -24,6 +24,7 @@ import type {
   BrewGraphGravityRecord,
   BrewGraphPourEventRecord,
   BrewGraphPressureRecord,
+  BrewGraphTemperatureRecord,
   BrewGraphTapRecord,
   BrewGraphVesselRecord
 } from './types'
@@ -91,7 +92,8 @@ export function mapBrewLoggerDevice(d: BrewLoggerDeviceRecord): BrewGraphDeviceR
 
 export function mapBrewLoggerGravity(
   g: BrewLoggerGravityRecord,
-  batchId: string
+  batchId: string,
+  deviceId: string | null = null
 ): BrewGraphGravityRecord {
   return {
     id: g.id,
@@ -105,13 +107,63 @@ export function mapBrewLoggerGravity(
     runTime: g.runTime ?? null,
     excluded: !g.active,
     createdAt: g.created,
-    deviceId: null
+    deviceId
   }
+}
+
+/*
+ * A gravity row carries the beer and chamber probe values of a chamber controller
+ * next to the gravity device's own `temperature` (which stays on the gravity
+ * reading). Each becomes a temperature reading of the batch, stamped with the
+ * row's time and linked to no device: BrewLogger names no chamber chip.
+ *
+ * BrewLogger wrote an exact 0 where it had no value (null was used incorrectly),
+ * so 0 is a placeholder, not a measurement: no reading, counted as dropped. So is
+ * a value that is not a finite number. Any other value, negative included, is
+ * real and kept as it is. null and a missing field are absent, not dropped.
+ */
+const TEMPERATURE_FIELDS = [
+  ['beerTemperature', 'beer'],
+  ['chamberTemperature', 'chamber']
+] as const
+
+export function mapBrewLoggerTemperatures(g: BrewLoggerGravityRecord): {
+  readings: BrewGraphTemperatureRecord[]
+  dropped: number
+} {
+  const readings: BrewGraphTemperatureRecord[] = []
+  let dropped = 0
+  for (const [field, tempType] of TEMPERATURE_FIELDS) {
+    const value: unknown = g[field]
+    if (value === null || value === undefined) continue
+    if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) {
+      dropped++
+      continue
+    }
+    readings.push({
+      tempType,
+      temperature: value,
+      excluded: !g.active,
+      createdAt: g.created,
+      deviceId: null
+    })
+  }
+  return { readings, dropped }
+}
+
+/** Temperature values of the backup that mapping leaves out (see `mapBrewLoggerTemperatures`). */
+export function countDroppedTemperatureValues(source: BrewLoggerBackup): number {
+  let dropped = 0
+  for (const b of source.batches ?? []) {
+    for (const g of b.gravity ?? []) dropped += mapBrewLoggerTemperatures(g).dropped
+  }
+  return dropped
 }
 
 export function mapBrewLoggerPressure(
   p: BrewLoggerPressureRecord,
-  batchId: string
+  batchId: string,
+  deviceId: string | null = null
 ): BrewGraphPressureRecord {
   return {
     id: p.id,
@@ -123,7 +175,7 @@ export function mapBrewLoggerPressure(
     runTime: p.runTime ?? null,
     excluded: !p.active,
     createdAt: p.created,
-    deviceId: null
+    deviceId
   }
 }
 
@@ -137,6 +189,8 @@ export function mapBrewLoggerBatchToVessel(b: BrewLoggerBatchRecord): BrewGraphV
   const sorted = [...b.pour].sort((a, z) => a.created.localeCompare(z.created))
   const fillDate = b.brewDate || sorted[0].created.slice(0, 10)
   const totalVolume = sorted[0].maxVolume
+  // A keg's remaining volume may be below zero (a keg lighter than its calibrated normal);
+  // the measured value is kept unchanged, as are the pour amounts.
   const volumeRemaining = sorted[sorted.length - 1].volume
 
   const pourEvents: BrewGraphPourEventRecord[] = sorted.map((p) => ({
@@ -182,8 +236,19 @@ export function mapBrewLoggerStatus(b: BrewLoggerBatchRecord): string {
   return 'archived'
 }
 
-export function mapBrewLoggerBatch(b: BrewLoggerBatchRecord): BrewGraphBatchRecord {
+/*
+ * BrewLogger readings carry no chip id of their own: the batch names the device
+ * that fed it (`chipIdGravity`, `chipIdPressure`). A reading is linked to that
+ * device when the backup holds a device with the chip id, and left unlinked
+ * otherwise (an empty or placeholder chip id such as "000000").
+ */
+export function mapBrewLoggerBatch(
+  b: BrewLoggerBatchRecord,
+  chipIdToDeviceId: ReadonlyMap<string, string> = new Map()
+): BrewGraphBatchRecord {
   const batchId = String(b.id)
+  const gravityDeviceId = (b.chipIdGravity && chipIdToDeviceId.get(b.chipIdGravity)) || null
+  const pressureDeviceId = (b.chipIdPressure && chipIdToDeviceId.get(b.chipIdPressure)) || null
   return {
     id: batchId,
     name: b.name ?? '',
@@ -204,8 +269,9 @@ export function mapBrewLoggerBatch(b: BrewLoggerBatchRecord): BrewGraphBatchReco
     notes: '',
     fermentationChamber: null,
     fermentationSteps: b.fermentationSteps ?? '',
-    gravity: (b.gravity ?? []).map((g) => mapBrewLoggerGravity(g, batchId)),
-    pressure: (b.pressure ?? []).map((p) => mapBrewLoggerPressure(p, batchId))
+    gravity: (b.gravity ?? []).map((g) => mapBrewLoggerGravity(g, batchId, gravityDeviceId)),
+    pressure: (b.pressure ?? []).map((p) => mapBrewLoggerPressure(p, batchId, pressureDeviceId)),
+    temperature: (b.gravity ?? []).flatMap((g) => mapBrewLoggerTemperatures(g).readings)
   }
 }
 
@@ -309,7 +375,7 @@ export function mapBrewLoggerToBrewGraph(source: BrewLoggerBackup): ExportDocume
   // `backup` mode because the mapping produces ids and device links that the
   // restore needs to rebuild the relationships.
   return buildExportDocument({
-    batches: (source.batches ?? []).map(mapBrewLoggerBatch) as unknown as SourceBatch[],
+    batches: (source.batches ?? []).map((b) => mapBrewLoggerBatch(b, chipIdToDeviceId)) as unknown as SourceBatch[],
     devices: devices as unknown as SourceDevice[],
     taps,
     vessels,
@@ -347,5 +413,7 @@ export async function processBrewLoggerRestore(
     )
   }
   const mapped = mapBrewLoggerToBrewGraph(source)
-  return processBrewGraphRestore(mapped, deps)
+  const report = await processBrewGraphRestore(mapped, deps)
+  report.droppedPlaceholderValues = countDroppedTemperatureValues(source)
+  return report
 }

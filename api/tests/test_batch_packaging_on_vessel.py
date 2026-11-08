@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from core.config import get_settings
 from core.db import create_session
 from core.models.registry import resolve_model
+from oss.services.batch import BatchService
 from tests.conftest import truncate_database
 
 headers = {
@@ -244,8 +245,6 @@ def test_a_failed_packaging_leaves_no_vessel_behind(app_client, monkeypatch):
     truncate_database()
     batch_id = _create_batch(app_client)
 
-    from oss.services.batch import BatchService
-
     def _explode(self, *args, **kwargs):
         raise RuntimeError("packaging failed")
 
@@ -270,6 +269,7 @@ def test_a_failed_packaging_leaves_no_vessel_behind(app_client, monkeypatch):
     monkeypatch.undo()
 
     vessels = app_client.get("/vessels", headers=headers).json()
-    names = [v["name"] for v in (vessels.get("items", vessels) if isinstance(vessels, dict) else vessels)]
+    listed = vessels.get("items", vessels) if isinstance(vessels, dict) else vessels
+    names = [v["name"] for v in listed]
     assert "Doomed Bottles" not in names, "vessel survived a failed packaging"
     assert _get_batch(app_client, batch_id)["status"] == "fermenting"

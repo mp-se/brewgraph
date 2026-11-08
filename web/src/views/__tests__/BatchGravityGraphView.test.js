@@ -188,6 +188,15 @@ describe('BatchGravityGraphView', () => {
     expect(mockChartInstance.update).toHaveBeenCalled()
   })
 
+  it('lays the filter row out as a full-width column so the inputs keep their grid width', async () => {
+    // A row nested in the page's flex row shrinks to its content unless it is a
+    // column itself; the percentage widths of the filter inputs then collapse and
+    // a value such as 1.078 is cut off.
+    const wrapper = await mountWrapper()
+    const row = wrapper.get('[data-testid="gravity-filter-row"]')
+    expect(row.classes()).toContain('col-12')
+  })
+
   it('does not request gravity for a missing batch route parameter', async () => {
     mockStores.router.currentRoute.value.params.id = undefined
     await mountWrapper({ allowNoChart: true })

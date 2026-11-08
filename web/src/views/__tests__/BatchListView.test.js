@@ -404,6 +404,38 @@ describe('BatchListView.vue', () => {
     expect(document.body.textContent).toContain('Unarchive batch')
   })
 
+  it('offers Export batch JSON for a batch without readings and exports that batch', async () => {
+    global.fetch.mockImplementation((url) => {
+      const u = String(url)
+      let body = { id: 2, name: 'B2' }
+      if (u.includes('/devices')) body = { items: [], pages: 1 }
+      else if (u.includes('fermentation-steps')) body = []
+      else if (/\/(gravity|pressure|temp|notes)/.test(u)) body = { items: [], nextCursor: null, hasMore: false }
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+    })
+    const wrapper = mountWrapper()
+    await nextTick()
+    const row = wrapper.findAll('tbody tr').find((r) => r.text().includes('B2'))
+    expect(row.findAll('[data-testid$="graph-action"]')).toHaveLength(0)
+
+    await row.find('[data-testid="batch-data-overflow-menu"]').trigger('click')
+    await nextTick()
+    await nextTick()
+    const items = Array.from(document.body.querySelectorAll('[data-testid="batch-data-menu-content"] .q-item'))
+    // Menus from earlier tests may still be attached; the one just opened is last.
+    const exportItem = items.filter((el) => el.textContent.includes('Export batch JSON')).pop()
+    expect(exportItem).toBeTruthy()
+
+    exportItem.click()
+    await flushPromises()
+
+    expect(utilsMock.download).toHaveBeenCalledWith(
+      expect.any(String),
+      'application/json',
+      'brewgraph_B2.json'
+    )
+  })
+
   it('exports temperature CSV', async () => {
     global.fetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ id: 1, name: 'B1' }) })
     tempReadingStoreMock.getTempListForBatch.mockResolvedValue([

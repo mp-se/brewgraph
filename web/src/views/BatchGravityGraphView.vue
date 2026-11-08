@@ -35,7 +35,7 @@
         <GravityStatsFragment v-model="gravityStats"></GravityStatsFragment>
       </div>
 
-      <div class="row" v-if="gravityList != null">
+      <div class="row col-12 q-col-gutter-sm" data-testid="gravity-filter-row" v-if="gravityList != null">
         <div class="col-md-2">
           <AppInputNumber
             v-model="infoOG"

@@ -46,6 +46,7 @@ export const useDeviceStore = defineStore('deviceStore', {
       } else if (method === 'create') {
         const device = await this.getDevice(id)
         if (device) {
+          this.devices = this.devices.filter((d) => d.id !== id)
           this.devices.push(device)
           logDebug('deviceStore.processEvent()', 'Added device with', id)
           global.updatedDeviceData += 1

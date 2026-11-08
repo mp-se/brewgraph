@@ -138,6 +138,7 @@ body { margin: 0; }
 .display-card h2 { margin: 12px 0 0; font-size: 1.1rem; font-weight: 500; }
 .display-card p { margin: 4px 0; }
 .tap-heading { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
+.tap-heading h2 { margin: 0; font-weight: 700; }
 .tap-label { color: var(--display-primary-text); font-weight: 700; }
 .remaining { font-weight: 600; white-space: nowrap; }
 .stats { color: var(--display-sub); font-size: 0.8rem; }

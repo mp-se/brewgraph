@@ -334,7 +334,9 @@ onMounted(async () => {
   const b = await batchStore.getBatch(router.currentRoute.value.params.id)
   if (b) batchName.value = b.name
 
-  const pl = await pressureStore.getPressureListForBatch(router.currentRoute.value.params.id)
+  const pl = await pressureStore.getPressureListForBatch(router.currentRoute.value.params.id, 500, {
+    includeExcluded: true
+  })
   if (pl) {
     pressureList.value = pl
     applySortList(pressureList.value)

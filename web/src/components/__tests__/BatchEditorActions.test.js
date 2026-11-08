@@ -38,10 +38,8 @@ describe('BatchEditorActions', () => {
 
   it('shows lifecycle actions for the current batch state', async () => {
     const wrapper = mountActions({ batchName: 'Test', hasChanges: true })
-    await wrapper.get('button[title="Download this batch as a BrewGraph JSON export"]').trigger('click')
     const archiveButton = wrapper.findAll('button').find(button => button.text().trim() === 'Archive')
     await archiveButton.trigger('click')
-    expect(wrapper.emitted('export')).toHaveLength(1)
     expect(wrapper.emitted('archive')).toHaveLength(1)
 
     const archived = mountActions({ batchName: 'Test', isArchived: true })
@@ -55,8 +53,9 @@ describe('BatchEditorActions', () => {
     const labels = (selector) => wrapper.get(selector).findAll('button').map(b => b.text().trim())
     expect(labels('[data-testid="batch-primary-actions"]')).toEqual(['Save', 'Cancel'])
     const secondary = wrapper.get('[data-testid="batch-secondary-actions"]')
-    expect(secondary.text()).toContain('Import, export and status')
-    expect(labels('[data-testid="batch-secondary-actions"]')).toEqual(['Export', 'Archive', 'Fermentation Control'])
+    expect(secondary.text()).toContain('Import and status')
+    expect(labels('[data-testid="batch-secondary-actions"]')).toEqual(['Archive', 'Fermentation Control'])
+    expect(secondary.text()).not.toContain('Export')
     expect(secondary.findAll('button').every(b => b.classes().includes('app-button--outline-secondary'))).toBe(true)
     expect(secondary.findComponent({ name: 'BatchBeerXmlImportFragment' }).exists()
       || secondary.html().includes('batch-beer-xml-import-fragment-stub')).toBe(true)

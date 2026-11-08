@@ -23,11 +23,13 @@ def _assets_dir() -> str:
 
 
 def test_display_assets_dir_differs_from_web_default():
+    """The display must not use the web app's default assets prefix."""
     assert _assets_dir() != "assets"
 
 
 @pytest.mark.parametrize("name", CONFS)
 def test_proxy_routes_display_assets_to_display_container(name):
+    """Each proxy config sends the display asset prefix to the display container."""
     conf = (ROOT / "web" / "ngnix" / name).read_text(encoding="utf-8")
     block = re.search(
         r"location \^~ /" + re.escape(_assets_dir()) + r"/ \{(.*?)\}", conf, re.S
@@ -38,6 +40,7 @@ def test_proxy_routes_display_assets_to_display_container(name):
 
 @pytest.mark.parametrize("name", CONFS)
 def test_proxy_routes_display_theme_to_display_container(name):
+    """Each proxy config sends theme.css to the display container."""
     conf = (ROOT / "web" / "ngnix" / name).read_text(encoding="utf-8")
     block = re.search(r"location = /theme\.css \{(.*?)\}", conf, re.S)
     assert block, "no proxy location for the display theme.css"

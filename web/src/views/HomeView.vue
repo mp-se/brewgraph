@@ -30,8 +30,8 @@
     </header>
     <hr class="app-page-divider" />
 
-    <div class="row q-col-gutter-md">
-      <div class="col-md-4" v-for="b in activeBatchList" :key="b.id">
+    <div class="home-grid">
+      <div v-for="b in activeBatchList" :key="b.id">
         <AppCard :header="'Batch: ' + b.name" color="primary" title="">
           <div class="home-batch-summary">
             <div class="home-batch-summary__meta">
@@ -85,7 +85,7 @@
         </AppCard>
       </div>
 
-      <div class="col-md-4">
+      <div>
         <AppCard header="On tap" color="success" title="">
           <template v-if="readyItems.length === 0">
             <div class="text-center">Nothing ready right now</div>
@@ -102,70 +102,66 @@
           </template>
         </AppCard>
       </div>
+
+      <HomeSystemStatusCards
+        :chamber-temps="chamberTemps"
+        :kegmon-taps="kegmonTaps"
+        :fermentation-control-list="fermentationControlList"
+        :scheduler-status="schedulerStatus"
+        :device-count="deviceCount"
+        :batch-count="batchCount"
+        :vessel-count="vesselCount"
+        :tap-count="tapCount"
+        :gravity-count="gravityCount"
+        :pour-count="pourCount"
+        :pressure-count="pressureCount"
+      />
+
+      <LatestReadingsFragment title="Latest Gravity Readings" :readings="latestGravityReadings">
+        <template #headers>
+          <th>Gravity</th>
+          <th>Velocity</th>
+          <th>Temp</th>
+          <th>Battery</th>
+        </template>
+        <template #row="{ reading }">
+          <td>{{ Number(reading.gravity).toFixed(4) }}</td>
+          <td>
+            {{ reading.velocity !== null ? Number(reading.velocity).toFixed(4) : '--' }}
+          </td>
+          <td>{{ getFormattedTemperature(reading.temperature) }}</td>
+          <td>{{ formatBattery(reading.battery, reading.batteryPercent) }}</td>
+        </template>
+      </LatestReadingsFragment>
+
+      <LatestReadingsFragment title="Latest Pressure Readings" :readings="latestPressureReadings">
+        <template #headers>
+          <th>Pressure</th>
+          <th>Temp</th>
+          <th>Battery</th>
+        </template>
+        <template #row="{ reading }">
+          <td>{{ getFormattedPressure(reading.pressure) }}</td>
+          <td>{{ getFormattedTemperature(reading.temperature) }}</td>
+          <td>{{ formatBattery(reading.battery, reading.batteryPercent) }}</td>
+        </template>
+      </LatestReadingsFragment>
+
+      <LatestReadingsFragment title="Latest Pour Readings" :readings="latestPourReadings">
+        <template #headers>
+          <th>Volume (L)</th>
+          <th>Pour (cl)</th>
+          <th></th>
+          <th></th>
+        </template>
+        <template #row="{ reading }">
+          <td>{{ getFormattedVolume(reading.volumeRemaining) }}</td>
+          <td>{{ getFormattedPourVolume(reading.pourAmount * 100) }}</td>
+          <td></td>
+          <td></td>
+        </template>
+      </LatestReadingsFragment>
     </div>
-
-    <HomeSystemStatusCards
-      :chamber-temps="chamberTemps"
-      :kegmon-taps="kegmonTaps"
-      :fermentation-control-list="fermentationControlList"
-      :scheduler-status="schedulerStatus"
-      :device-count="deviceCount"
-      :batch-count="batchCount"
-      :vessel-count="vesselCount"
-      :tap-count="tapCount"
-      :gravity-count="gravityCount"
-      :pour-count="pourCount"
-      :pressure-count="pressureCount"
-    />
-
-    <section class="home-readings-section">
-      <div class="row q-col-gutter-md">
-        <LatestReadingsFragment title="Latest Gravity Readings" :readings="latestGravityReadings">
-          <template #headers>
-            <th>Gravity</th>
-            <th>Velocity</th>
-            <th>Temp</th>
-            <th>Battery</th>
-          </template>
-          <template #row="{ reading }">
-            <td>{{ Number(reading.gravity).toFixed(4) }}</td>
-            <td>
-              {{ reading.velocity !== null ? Number(reading.velocity).toFixed(4) : '--' }}
-            </td>
-            <td>{{ getFormattedTemperature(reading.temperature) }}</td>
-            <td>{{ formatBattery(reading.battery, reading.batteryPercent) }}</td>
-          </template>
-        </LatestReadingsFragment>
-
-        <LatestReadingsFragment title="Latest Pressure Readings" :readings="latestPressureReadings">
-          <template #headers>
-            <th>Pressure</th>
-            <th>Temp</th>
-            <th>Battery</th>
-          </template>
-          <template #row="{ reading }">
-            <td>{{ getFormattedPressure(reading.pressure) }}</td>
-            <td>{{ getFormattedTemperature(reading.temperature) }}</td>
-            <td>{{ formatBattery(reading.battery, reading.batteryPercent) }}</td>
-          </template>
-        </LatestReadingsFragment>
-
-        <LatestReadingsFragment title="Latest Pour Readings" :readings="latestPourReadings">
-          <template #headers>
-            <th>Volume (L)</th>
-            <th>Pour (cl)</th>
-            <th></th>
-            <th></th>
-          </template>
-          <template #row="{ reading }">
-            <td>{{ getFormattedVolume(reading.volumeRemaining) }}</td>
-            <td>{{ getFormattedPourVolume(reading.pourAmount * 100) }}</td>
-            <td></td>
-            <td></td>
-          </template>
-        </LatestReadingsFragment>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -567,9 +563,3 @@ async function fetchScheduler() {
     })
 }
 </script>
-
-<style scoped>
-.home-readings-section {
-  margin-top: 16px;
-}
-</style>

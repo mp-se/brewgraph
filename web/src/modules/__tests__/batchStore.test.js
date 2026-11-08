@@ -550,6 +550,21 @@ describe('useBatchStore', () => {
       expect(added.name).toBe('NewlyFetched')
     })
 
+    it('should not duplicate a batch already in the list on create event', async () => {
+      const store = useBatchStore()
+      store.batches = [{ id: 2, name: 'NewBatch' }]
+
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({ id: 2, name: 'NewBatch' })
+      })
+
+      await store.processEvent('create', 2)
+
+      expect(store.batches.length).toBe(1)
+    })
+
     it('should create new batch on create event', async () => {
       const store = useBatchStore()
       store.batches = [{ id: 1, name: 'Batch1' }]

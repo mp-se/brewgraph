@@ -11,7 +11,7 @@ from pydantic import SecretStr
 from core import cache
 from core.middleware.auth import api_key_auth
 
-SHIPPED_CAPACITY = cache._MAX_FALLBACK_KEYS  # read before the fixture shrinks it
+SHIPPED_CAPACITY = cache._MAX_FALLBACK_KEYS  # pylint: disable=protected-access  # read before the fixture shrinks it
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +62,7 @@ class TestFallbackCapacity:
         for i in range(3):
             assert cache.increment_key(f"auth:failures:10.0.0.{i}", 60) == 1
         assert cache.increment_key("auth:failures:10.0.0.99", 60) >= 2 ** 31 - 1
-        assert len(cache._fallback_values) == 3
+        assert len(cache._fallback_values) == 3  # pylint: disable=protected-access
 
     def test_existing_counter_still_increments_when_full(self):
         """A key already stored keeps counting at capacity."""

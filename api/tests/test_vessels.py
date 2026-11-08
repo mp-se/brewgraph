@@ -455,21 +455,52 @@ def test_record_pour_publishes_event(app_client):
                                          DEFAULT_TENANT_ID, source="vessel")
 
 
-def test_oversized_keg_pour_clamps_persisted_volume_to_zero(app_client):
-    """A manual correction cannot leave a keg with negative stock."""
+def _pour(app_client, vessel_id, amount):
+    return app_client.post(
+        f"/vessels/{vessel_id}/pours", json={"pourAmount": amount}, headers=headers
+    )
+
+
+def test_manual_pour_subtracts_without_a_floor(app_client):
+    """A pour above, equal to and below the level subtracts the amount; no clamp at 0."""
     test_init()
     batch_id = _create_batch(app_client)
     data = _vessel_data(batch_id)
-    data["volumeRemaining"] = 0.25
+    data["volumeRemaining"] = 2.0
     vessel_id = app_client.post("/vessels", json=data, headers=headers).json()["id"]
 
-    response = app_client.post(
-        f"/vessels/{vessel_id}/pours", json={"pourAmount": 1.0}, headers=headers
-    )
-    assert response.status_code == 201
-    assert response.json()["volumeRemaining"] == 0.0
+    above = _pour(app_client, vessel_id, 0.5)
+    assert above.status_code == 201
+    assert above.json()["volumeRemaining"] == 1.5
+    equal = _pour(app_client, vessel_id, 1.5)
+    assert equal.json()["volumeRemaining"] == 0.0
+    below = _pour(app_client, vessel_id, 1.0)
+    assert below.status_code == 201
+    assert below.json()["volumeRemaining"] == -1.0
+    already = _pour(app_client, vessel_id, 0.25)
+    assert already.json()["volumeRemaining"] == -1.25
     vessel = app_client.get(f"/vessels/{vessel_id}", headers=headers).json()
-    assert vessel["volumeRemaining"] == 0.0
+    assert vessel["volumeRemaining"] == -1.25
+
+
+def test_bulk_pour_stores_a_negative_level(app_client):
+    """Bulk (import) pours carry the level as sent, including a negative one."""
+    test_init()
+    batch_id = _create_batch(app_client)
+    vessel_id = app_client.post(
+        "/vessels", json=_vessel_data(batch_id), headers=headers
+    ).json()["id"]
+    r = app_client.post(
+        f"/vessels/{vessel_id}/pours/bulk",
+        json=[{"pourAmount": 0.5, "volumeRemaining": -3.847939, "isManual": False,
+               "createdAt": "2026-01-01T12:00:00Z"}],
+        headers=headers,
+    )
+    assert r.status_code == 201
+    assert r.json()[0]["volumeRemaining"] == -3.848
+    listed = app_client.get(f"/vessels/{vessel_id}/pours", headers=headers).json()
+    items = listed["items"] if isinstance(listed, dict) else listed
+    assert items[0]["volumeRemaining"] == -3.848
 
 
 def test_vessel_bulk_readings_reject_more_than_one_thousand_rows(app_client):
@@ -678,14 +709,41 @@ def test_patch_vessel_rejects_remaining_over_total(app_client):
     assert r2.status_code == 422
 
 
-def test_patch_vessel_rejects_negative_volume_remaining(app_client):
-    """PATCH /vessels/{id} with a negative volumeRemaining is a 422."""
+def test_create_and_patch_vessel_accept_negative_volume_remaining(app_client):
+    """A keg below its calibrated normal is a real level: POST and PATCH keep it."""
+    test_init()
+    batch_id = _create_batch(app_client)
+    data = _vessel_data(batch_id)
+    data["volumeRemaining"] = -3.847939
+    r = app_client.post("/vessels", json=data, headers=headers)
+    assert r.status_code == 201
+    assert r.json()["volumeRemaining"] == -3.848
+    vessel_id = r.json()["id"]
+
+    r2 = app_client.patch(
+        f"/vessels/{vessel_id}", json={"volumeRemaining": -3.847939}, headers=headers
+    )
+    assert r2.status_code == 200
+    assert r2.json()["volumeRemaining"] == -3.848
+    r3 = app_client.patch(
+        f"/vessels/{vessel_id}", json={"volumeRemaining": -250.0}, headers=headers
+    )
+    assert r3.status_code == 200
+    assert r3.json()["volumeRemaining"] == -250.0
+    got = app_client.get(f"/vessels/{vessel_id}", headers=headers).json()
+    assert got["volumeRemaining"] == -250.0
+
+
+def test_vessel_quantities_other_than_remaining_stay_non_negative(app_client):
+    """totalVolume and the bottle fields still reject negatives on PATCH."""
     test_init()
     batch_id = _create_batch(app_client)
     r = app_client.post("/vessels", json=_vessel_data(batch_id), headers=headers)
     vessel_id = r.json()["id"]
-
-    r2 = app_client.patch(
-        f"/vessels/{vessel_id}", json={"volumeRemaining": -1.0}, headers=headers
-    )
-    assert r2.status_code == 422
+    for body in (
+        {"totalVolume": -1.0},
+        {"bottleCount": -1},
+        {"bottlesRemaining": -1},
+    ):
+        r2 = app_client.patch(f"/vessels/{vessel_id}", json=body, headers=headers)
+        assert r2.status_code == 422, body

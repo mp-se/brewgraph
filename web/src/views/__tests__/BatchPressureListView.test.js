@@ -143,9 +143,31 @@ describe('BatchPressureListView', () => {
   it('initializes and loads data on mount', async () => {
     const wrapper = await mountWrapper()
     expect(mockStores.batch.getBatch).toHaveBeenCalledWith('1')
-    expect(mockStores.pressure.getPressureListForBatch).toHaveBeenCalledWith('1')
+    expect(mockStores.pressure.getPressureListForBatch).toHaveBeenCalledWith('1', 500, {
+      includeExcluded: true
+    })
     expect(wrapper.vm.batchName).toBe('Batch 1')
     expect(wrapper.vm.pressureList.length).toBe(2)
+  })
+
+  it('lists an excluded reading with its toggle on instead of dropping it', async () => {
+    mockStores.pressure.getPressureListForBatch.mockResolvedValue([
+      {
+        id: 7,
+        pressure: 10,
+        createdAt: '2023-01-01T10:00:00Z',
+        temperature: 20,
+        battery: 4.2,
+        rssi: -60,
+        runTime: 1.5,
+        excluded: true
+      }
+    ])
+    const wrapper = await mountWrapper()
+    expect(wrapper.vm.pressureList).toHaveLength(1)
+    const toggles = wrapper.findAll('tbody .q-toggle')
+    expect(toggles).toHaveLength(1)
+    expect(toggles[0].attributes('aria-checked')).toBe('true')
   })
 
   it('handles loading error for batch', async () => {

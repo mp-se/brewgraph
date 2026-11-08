@@ -49,7 +49,9 @@ export const useBatchStore = defineStore('batchStore', {
       } else if (method === 'create') {
         const batch = await this.getBatch(id)
         if (batch && batch.id) {
-          this.batches.push(batch)
+          const idx = this.batches.findIndex((b) => b.id === id)
+          if (idx !== -1) this.batches.splice(idx, 1, batch)
+          else this.batches.push(batch)
           logDebug('batchStore.processEvent()', 'Added batch with', id)
           global.updatedBatchData += 1
         }

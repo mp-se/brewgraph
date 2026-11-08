@@ -10,7 +10,7 @@
 -->
 
 <template>
-  <div class="app-page">
+  <div class="app-page app-page--form">
     <AppPageHeader title="Tap" />
 
     <template v-if="tap != null">

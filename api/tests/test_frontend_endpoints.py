@@ -391,6 +391,8 @@ def test_a_wrong_path_is_still_reported():
         ("apiFetch('GET', 'nope', undefined, { baseURL: b })", ("GET", "/nope")),
         ("apiJson('GET', 'nope')", ("GET", "/api/nope")),
     ):
-        (site,) = _scan_text(text, "x.ts")
+        sites = _scan_text(text, "x.ts")
+        assert len(sites) == 1
+        site = sites[0]
         assert site[:2] == expected
         assert expected not in routes

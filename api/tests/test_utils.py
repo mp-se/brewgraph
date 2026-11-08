@@ -84,8 +84,7 @@ class TestTrustedProxies:
             mock_settings.return_value.trust_proxy_headers = True
             mock_settings.return_value.trusted_proxies = (
                 "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7")
-            self.settings = mock_settings.return_value
-            yield
+            yield mock_settings.return_value
 
     @pytest.mark.parametrize("peer", ["127.0.0.1", "::1", "10.1.2.3", "172.16.0.5",
                                       "172.31.255.1", "192.168.1.9", "fd12::1"])
@@ -113,15 +112,15 @@ class TestTrustedProxies:
         req = _request({"x-real-ip": "x", "x-forwarded-for": "1.1.1.1, <script>"}, "10.0.0.1")
         assert get_client_ip(req) == "10.0.0.1"
 
-    def test_custom_trusted_proxies(self):
+    def test_custom_trusted_proxies(self, trust_proxy):
         """TRUSTED_PROXIES narrows trust to the configured addresses."""
-        self.settings.trusted_proxies = "10.0.0.2"
+        trust_proxy.trusted_proxies = "10.0.0.2"
         assert get_client_ip(_request({"x-real-ip": "9.9.9.9"}, "10.0.0.3")) == "10.0.0.3"
         assert get_client_ip(_request({"x-real-ip": "9.9.9.9"}, "10.0.0.2")) == "9.9.9.9"
 
-    def test_invalid_entry_ignored(self):
+    def test_invalid_entry_ignored(self, trust_proxy):
         """A malformed TRUSTED_PROXIES entry is skipped, not fatal."""
-        self.settings.trusted_proxies = "bogus,10.0.0.0/8"
+        trust_proxy.trusted_proxies = "bogus,10.0.0.0/8"
         assert get_client_ip(_request({"x-real-ip": "9.9.9.9"}, "10.0.0.3")) == "9.9.9.9"
 
 

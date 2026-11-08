@@ -484,6 +484,22 @@ describe('useVesselStore', () => {
       expect(store.vessels[0].id).toBe('v3')
     })
 
+    it('does not duplicate a vessel the list refetch already delivered when the create event lands', async () => {
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({ ...VESSEL, id: 'v3', name: 'New Keg' })
+      })
+
+      const store = useVesselStore()
+      store.vessels = [{ id: 'v3', name: 'New Keg' }]
+
+      await store.processEvent('create', 'v3')
+
+      expect(store.vessels.length).toBe(1)
+      expect(store.vessels[0].id).toBe('v3')
+    })
+
     it('handles fetch failure gracefully on update event', async () => {
       global.fetch = vi.fn().mockRejectedValueOnce(new Error('Network error'))
 

@@ -341,6 +341,36 @@ describe('mapBrewLoggerBatch', () => {
     expect(mapBrewLoggerBatch(makeBatch({ brewDate: '' })).brewDate).toBeNull()
   })
 
+  it('links readings to the device named by the batch chip id', () => {
+    // BrewLogger readings carry no chip id of their own; the batch names the
+    // device that fed it (`chipIdGravity` / `chipIdPressure`).
+    const chips = new Map([
+      ['abc123', '1'],
+      ['def456', '2']
+    ])
+    const result = mapBrewLoggerBatch(
+      makeBatch({ gravity: [makeGravity()], pressure: [makePressure()] }),
+      chips
+    )
+    expect(result.gravity[0].deviceId).toBe('1')
+    expect(result.pressure[0].deviceId).toBe('2')
+  })
+
+  it('leaves readings unlinked when the chip id is empty or names no device', () => {
+    const chips = new Map([['abc123', '1']])
+    const result = mapBrewLoggerBatch(
+      makeBatch({
+        chipIdGravity: '000000',
+        chipIdPressure: '',
+        gravity: [makeGravity()],
+        pressure: [makePressure()]
+      }),
+      chips
+    )
+    expect(result.gravity[0].deviceId).toBeNull()
+    expect(result.pressure[0].deviceId).toBeNull()
+  })
+
   it('derives a status the API accepts', () => {
     const pour = [{ id: 1, pour: 0, volume: 3, maxVolume: 19, created: '2026-01-01', active: true }]
     expect(mapBrewLoggerBatch(makeBatch({ active: true })).status).toBe('fermenting')
@@ -444,6 +474,21 @@ describe('mapBrewLoggerToBrewGraph', () => {
     const result = mapBrewLoggerToBrewGraph(makeFullBackup({ devices: [device], batches: [batch] }))
     expect(result.devices[0].batchId).toBe('5')
     expect(result.devices[0].batchRole).toBe('gravity')
+  })
+
+  it('exports readings with their device chip id and lists the devices they reference', () => {
+    const result = mapBrewLoggerToBrewGraph(
+      makeFullBackup({
+        devices: [
+          makeDevice({ id: 7, chipId: 'abc123' }),
+          makeDevice({ id: 8, chipId: 'def456', software: 'Pressuremon' })
+        ],
+        batches: [makeBatch({ gravity: [makeGravity()], pressure: [makePressure()] })]
+      })
+    )
+    expect(result.batches[0].gravityReadings[0].deviceChipId).toBe('abc123')
+    expect(result.batches[0].pressureReadings[0].deviceChipId).toBe('def456')
+    expect(result.devices.map((d) => d.chipId).sort()).toEqual(['abc123', 'def456'])
   })
 
   it('leaves device batchId null when chipId not found in devices', () => {
@@ -605,6 +650,25 @@ describe('mapBrewLoggerBatchToVessel', () => {
     expect(result.status).toBe('serving')
     expect(result.batchId).not.toBeNull()
     expect(result.volumeRemaining).toBe(0)
+  })
+
+  it('keeps a negative last volume unchanged', () => {
+    const pour = [makePour({ id: 1, created: '2026-01-01T10:00:00', volume: -3.847939 })]
+    const result = mapBrewLoggerBatchToVessel(makeBatch({ pour }))
+    expect(result.volumeRemaining).toBe(-3.847939)
+    expect(result.pourEvents[0].volumeRemaining).toBe(-3.847939)
+  })
+
+  it('keeps negative intermediate volumes unchanged', () => {
+    const pour = [
+      makePour({ id: 1, created: '2026-01-01T10:00:00', volume: 7.5, pour: 0.5 }),
+      makePour({ id: 2, created: '2026-01-02T10:00:00', volume: -0.2, pour: 0.4 }),
+      makePour({ id: 3, created: '2026-01-03T10:00:00', volume: 3, pour: 0 })
+    ]
+    const result = mapBrewLoggerBatchToVessel(makeBatch({ pour }))
+    expect(result.pourEvents.map((e) => e.volumeRemaining)).toEqual([7.5, -0.2, 3])
+    expect(result.pourEvents.map((e) => e.pourAmount)).toEqual([0.5, 0.4, 0])
+    expect(result.volumeRemaining).toBe(3)
   })
 
   it('names every imported vessel exactly "Keg", whatever the batch is called', () => {

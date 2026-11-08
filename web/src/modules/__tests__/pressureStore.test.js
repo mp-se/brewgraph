@@ -52,6 +52,34 @@ describe('usePressureStore', () => {
   })
 
   describe('getPressureListForBatch Action', () => {
+    const okPage = (items, hasMore = false, nextCursor = null) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ items, hasMore, nextCursor })
+    })
+
+    it('does not ask for excluded readings by default', async () => {
+      global.fetch = vi.fn().mockResolvedValueOnce(okPage([]))
+      await usePressureStore().getPressureListForBatch(1)
+      expect(global.fetch.mock.calls[0][0]).not.toContain('includeExcluded')
+    })
+
+    it('sends includeExcluded=true on every cursor page when asked', async () => {
+      global.fetch = vi
+        .fn()
+        .mockResolvedValueOnce(okPage([{ id: 1, excluded: true }], true, 'c1'))
+        .mockResolvedValueOnce(okPage([{ id: 2, excluded: false }]))
+      const result = await usePressureStore().getPressureListForBatch(1, 1, {
+        includeExcluded: true
+      })
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+      for (const call of global.fetch.mock.calls) {
+        expect(call[0]).toContain('includeExcluded=true')
+      }
+      expect(global.fetch.mock.calls[1][0]).toContain('cursor=c1')
+      expect(result.map((p) => p.excluded)).toEqual([true, false])
+    })
+
     it('should fetch pressure data for batch', async () => {
       const store = usePressureStore()
       const mockData = {

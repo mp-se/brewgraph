@@ -6,9 +6,10 @@ import json
 import uuid
 
 import pytest
+from sqlalchemy import event
 
 from core.config import get_settings
-from core.db import create_session
+from core.db import create_session, engine
 from oss.models.pressure_reading import PressureReading
 from oss.models.temp_reading import TempReading
 from oss.schemas.gravity_reading import GravityReadingCreate
@@ -607,6 +608,69 @@ def test_dashboard_vessel_missing_conditioning_days_excluded(app_client):
     assert vessel_id not in ids
 
 
+def _create_keg(app_client, name, batch_id=None, tap_id=None) -> str:
+    """Create a filled, conditioned keg and return its id."""
+    payload = {
+        "vesselNumber": 1,
+        "vesselType": "keg",
+        "name": name,
+        "fillDate": "2026-01-01",
+        "conditioningDays": 14,
+        "totalVolume": 19.0,
+        "volumeRemaining": 19.0,
+        "status": "filled",
+    }
+    if batch_id:
+        payload["batchId"] = batch_id
+    if tap_id:
+        payload["tapId"] = tap_id
+    r = app_client.post("/vessels", json=payload, headers=headers)
+    assert r.status_code == 201
+    return r.json()["id"]
+
+
+def _ready_names(app_client) -> list:
+    body = app_client.get("/dashboard", headers=headers).json()
+    return [i["name"] for i in body["readyBatches"] + body["readyVessels"]]
+
+
+def test_dashboard_on_tap_lists_batch_once_when_vessel_has_same_batch(app_client):
+    """A keg on a tap and the batch inside it are one row, labelled with the batch name."""
+    tap_id = app_client.post(
+        "/taps", json={"name": "T1", "tapNumber": 1}, headers=headers
+    ).json()["id"]
+    batch_id = _create_batch(app_client, name="Tap Lager", status="packaged")
+    _create_keg(app_client, "Keg Alpha", batch_id=batch_id, tap_id=tap_id)
+
+    assert _ready_names(app_client) == ["Tap Lager"]
+
+
+def test_dashboard_on_tap_packaged_batch_and_its_vessel_are_one_row(app_client):
+    """A conditioned batch and the conditioned keg holding it are not two rows off tap."""
+    batch_id = _create_batch(
+        app_client, name="Shelf Stout", status="packaged",
+        packageDate="2026-01-01", conditioningDays=7,
+    )
+    _create_keg(app_client, "Keg Beta", batch_id=batch_id)
+
+    assert _ready_names(app_client) == ["Shelf Stout"]
+
+
+def test_dashboard_on_tap_vessel_without_batch_uses_vessel_name(app_client):
+    """A vessel with no batch is listed by its own name."""
+    _create_keg(app_client, "Empty Keg Gamma")
+
+    assert _ready_names(app_client) == ["Empty Keg Gamma"]
+
+
+def test_dashboard_on_tap_vessel_with_unlisted_batch_uses_batch_name(app_client):
+    """A ready keg whose batch is not itself ready is labelled with the batch name."""
+    batch_id = _create_batch(app_client, name="Fermenting IPA", status="fermenting")
+    _create_keg(app_client, "Keg Delta", batch_id=batch_id)
+
+    assert _ready_names(app_client) == ["Fermenting IPA"]
+
+
 def test_dashboard_ready_empty_lists_by_default(app_client):
     """Fresh dashboard includes readyBatches and readyVessels keys (empty)."""
     r = app_client.get("/dashboard", headers=headers)
@@ -620,10 +684,6 @@ def test_dashboard_ready_empty_lists_by_default(app_client):
 
 def _count_dashboard_queries(app_client, entity_count: int) -> int:
     """Build `entity_count` of each entity, then count statements for one request."""
-    from sqlalchemy import event
-
-    from core.db import engine
-
     for i in range(entity_count):
         batch_id = _create_batch(app_client, name=f"Budget Batch {i}")
         dev = _create_device(app_client, name=f"BudgetDev{i}")
@@ -646,7 +706,7 @@ def _count_dashboard_queries(app_client, entity_count: int) -> int:
 
     statements = []
 
-    def _record(conn, cursor, statement, parameters, context, executemany):  # noqa: ARG001
+    def _record(_conn, _cursor, statement, *_rest):
         statements.append(statement)
 
     event.listen(engine, "before_cursor_execute", _record)

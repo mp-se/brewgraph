@@ -11,6 +11,8 @@ export interface RestoreReport {
   vessels: { restored: number; failed: number }
   /** Bulk-inserted gravity/pressure/temperature readings, across batches and vessels. */
   readings: { restored: number; failed: number }
+  /** BrewLogger temperature values left out as "no value" (an exact 0 or not a number). */
+  droppedPlaceholderValues?: number
   /** Bulk-inserted vessel pour events. */
   pours: { restored: number; failed: number }
   /** One line per rejected entity, naming it and why — shown to the user as-is. */

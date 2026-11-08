@@ -20,7 +20,7 @@ def test_secret_fields_are_secretstr(name):
     assert isinstance(getattr(get_settings(), name), SecretStr)
 
 
-def test_repr_does_not_reveal_secrets(monkeypatch):
+def test_repr_does_not_reveal_secrets():
     """Printing the settings object never shows a secret value."""
     settings = get_settings()
     for name in SECRET_FIELDS:
@@ -38,7 +38,7 @@ def test_generated_keys_are_random_and_long():
 
 def test_default_api_key_is_generated_when_unset():
     """With API_KEY unset the setting is a generated key, never empty."""
-    assert Settings.model_fields["api_key"].default
+    assert Settings.model_fields.get("api_key").default
 
 
 def test_valid_api_key_is_accepted(monkeypatch):

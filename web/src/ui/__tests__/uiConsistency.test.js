@@ -47,6 +47,33 @@ describe('application-wide UI conventions', () => {
     expect(violations).toEqual([])
   })
 
+  it('gives every absolutely positioned popup list the shared opaque popup surface', () => {
+    expect(appTheme).toMatch(/\.app-popup-list\s*\{[^}]*background:\s*var\(--bg-elevated\)/)
+    expect(appTheme).toMatch(/\.app-popup-list\s*\{[^}]*z-index:/)
+    const violations = []
+    for (const [path, source] of templates) {
+      for (const match of source.matchAll(/<(ul|div)\b([^>]*position:\s*absolute[^>]*)>/gi)) {
+        if (!/\bapp-popup-list\b/.test(match[2])) violations.push(path)
+      }
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('has no hand-rolled popup: an absolutely positioned ul or div belongs only to the shared components', () => {
+    const popupClass = /<(ul|div)\b[^>]*(?:position:\s*absolute|\bapp-popup-list\b)[^>]*>/i
+    const violations = templates
+      .filter(([path]) => !path.endsWith('/ui/AppAutocomplete.vue'))
+      .filter(([, source]) => popupClass.test(source.slice(0, source.indexOf('<script'))))
+      .map(([path]) => path)
+    expect(violations).toEqual([])
+  })
+
+  it('builds the yeast picker on the shared autocomplete', () => {
+    const yeast = readFileSync('src/fragments/BatchYeastSelectorFragment.vue', 'utf8')
+    expect(yeast).toContain('<AppAutocomplete')
+    expect(yeast).not.toMatch(/<(input|ul)\b/)
+  })
+
   it('maps Quasar page-grid gutters and dividers to the shared spacing scale', () => {
     expect(appTheme).toContain('--app-space-inline: 12px')
     expect(appTheme).toContain('--app-space-stack: 12px')

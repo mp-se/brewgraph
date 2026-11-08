@@ -138,6 +138,22 @@ async function collectBatchDetail(
   return { batchNotes: notes, gravity, pressure, temperature, fermentationSteps: steps }
 }
 
+/**
+ * Assemble one batch the way a backup does: the plain API record (never the app's `Batch`
+ * class) with every sub-resource attached. `null` when the batch itself cannot be read.
+ */
+async function collectSourceBatch(
+  bid: string | number,
+  apiURL: string,
+  token: string,
+  getBatch: (id: string | number) => Promise<Record<string, unknown> | null>
+): Promise<SourceBatch | null> {
+  const full = await getBatch(bid)
+  if (!full) return null
+  const detail = await collectBatchDetail(String(bid), apiURL, token)
+  return { ...full, ...detail } as SourceBatch
+}
+
 function chipFor(deviceId: unknown, chipIdByDeviceId: Map<string, string>): string | null {
   return typeof deviceId === 'string' ? (chipIdByDeviceId.get(deviceId) ?? null) : null
 }
@@ -277,13 +293,12 @@ export async function createBrewGraphBackup(
   // batch — so they must be fetched explicitly here, or the builder has nothing
   // to emit.
   for (const b of batchList) {
-    const full = await getBatch(b.id as string)
-    if (!full) {
+    const source = await collectSourceBatch(b.id as string, apiURL, token, getBatch)
+    if (!source) {
       logError('backupCreate.createBrewGraphBackup()', 'Failed to fetch batch', b.id)
       throw new Error(`Could not read batch ${b.id}`)
     }
-    const detail = await collectBatchDetail(b.id as string, apiURL, token)
-    collectedBatches.push({ ...full, ...detail } as SourceBatch)
+    collectedBatches.push(source)
     onProgress()
   }
 
@@ -323,5 +338,32 @@ export async function createBrewGraphBackup(
     vessels: collectedVessels,
     sourceInstanceId: tenantSettings.backupSourceId as string | undefined,
     mode: 'backup'
+  })
+}
+
+/**
+ * Create the export document for one batch. The batch is assembled exactly as a backup
+ * assembles it (every reading page, excluded readings included and flagged, steps, dry hops)
+ * and so are the devices, which are always read from the API rather than from a view's store.
+ * `mode` defaults to `ml`: readings and yeast fields, no identity or notes.
+ * `null` when the batch does not exist; throws when a sub-resource cannot be read, so a
+ * document with a silent gap is never produced.
+ */
+export async function createBatchExport(
+  { baseURL, token }: { baseURL: string; token: string },
+  id: string | number,
+  mode: 'ml' | 'archive' | 'backup' = 'ml'
+): Promise<ExportDocument | null> {
+  const apiURL = baseURL + 'api/'
+  const source = await collectSourceBatch(id, apiURL, token, (bid) =>
+    fetchJson<Record<string, unknown>>(apiURL + 'batches/' + bid, token)
+  )
+  if (!source) return null
+  const devices = await fetchAllPages<Record<string, unknown>>(apiURL + 'devices', token)
+  if (devices === null) throw new Error('Could not read devices')
+  return buildExportDocument({
+    batches: [source],
+    devices: devices as unknown as SourceDevice[],
+    mode
   })
 }

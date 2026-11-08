@@ -9,6 +9,7 @@ import {
   POUR_RANGES,
   dailyTotals,
   groupPoursByDay,
+  levelAxisRange,
   levelSeries,
   poursInRange,
   summarizePours,
@@ -32,6 +33,13 @@ function pour(id: string, createdAt: string, amount: number, level: number, extr
 describe('pour history', () => {
   it('exposes the chart limit', () => {
     expect(POUR_CHART_LIMIT).toBe(500)
+  })
+
+  it('extends the level axis below zero for a negative level only', () => {
+    const point = (level: number) => ({ id: 'a', time: 0, level, pour: 0 })
+    expect(levelAxisRange([point(5), point(-3.5)], 20)).toEqual({ min: -3.5, max: 20 })
+    expect(levelAxisRange([point(5)], 20)).toEqual({ min: 0, max: 20 })
+    expect(levelAxisRange([point(25)], 20)).toEqual({ min: 0, max: 25 })
   })
 
   it('handles empty input', () => {

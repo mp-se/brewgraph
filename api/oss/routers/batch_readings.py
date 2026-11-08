@@ -62,7 +62,7 @@ def _active_batch(
     batch_id: uuid.UUID,
     batch_service: BatchService = Depends(get_batch_service),
 ):
-    """Reject nested reading access for missing or soft-deleted batches, and writes to archived ones.
+    """Reject nested reading access for missing or soft-deleted batches and writes to archived ones.
 
     An archived batch keeps its history: its readings stay listable and chartable, which is also
     what lets a backup export them. Archived is otherwise read-only, so reading writes are rejected

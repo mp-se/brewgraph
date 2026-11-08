@@ -10,7 +10,7 @@
 -->
 
 <template>
-  <div class="app-page">
+  <div class="app-page app-page--form">
     <AppPageHeader title="Vessel" />
 
     <template v-if="vessel != null">
@@ -98,7 +98,6 @@
               width="5"
               label="Volume remaining"
               :unit="volumeUnit"
-              min="0"
               :max="volumeMaxL(200)"
               :step="volumeStep"
               help=""

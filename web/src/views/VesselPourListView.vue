@@ -36,20 +36,6 @@
             Showing the latest {{ POUR_CHART_LIMIT }} pours
           </p>
 
-          <div class="app-button-group q-mb-md" role="group" aria-label="Chart views" data-test="chart-views">
-            <app-button
-              v-for="view in CHART_VIEWS"
-              :key="view.value"
-              type="button"
-              :variant="chartView === view.value ? 'primary' : 'outline-secondary'"
-              :aria-pressed="chartView === view.value"
-              :data-test="`view-${view.value}`"
-              @click="chartView = view.value"
-            >
-              {{ view.label }}
-            </app-button>
-          </div>
-
           <div class="pour-history__ranges q-mb-sm" role="group" aria-label="Time range" data-test="ranges">
             <app-button
               v-for="range in POUR_RANGES"
@@ -64,7 +50,7 @@
               {{ range.label }}
             </app-button>
             <app-button
-              v-if="chartView === 'level' && hasChartData"
+              v-if="hasChartData"
               type="button"
               dense
               variant="outline-secondary"
@@ -76,15 +62,27 @@
           </div>
 
           <p v-if="!hasChartData" class="text-grey-7" data-test="range-empty">No pours in this range</p>
-          <div v-else class="pour-history__chart">
-            <canvas
-              :key="chartView"
-              ref="chartCanvas"
-              role="img"
-              :aria-label="chartView === 'level' ? 'Remaining volume after each pour' : 'Volume poured per day'"
-              aria-describedby="pour-summary"
-            ></canvas>
-          </div>
+          <template v-else>
+            <p class="text-subtitle2 q-mb-xs">Level</p>
+            <div class="pour-history__chart">
+              <canvas
+                ref="levelCanvas"
+                role="img"
+                aria-label="Remaining volume after each pour"
+                aria-describedby="pour-summary"
+              ></canvas>
+            </div>
+
+            <p class="text-subtitle2 q-mb-xs q-mt-md">Poured per day</p>
+            <div class="pour-history__chart">
+              <canvas
+                ref="dailyCanvas"
+                role="img"
+                aria-label="Volume poured per day"
+                aria-describedby="pour-summary"
+              ></canvas>
+            </div>
+          </template>
         </div>
 
         <section
@@ -203,6 +201,7 @@ import {
   POUR_RANGES,
   dailyTotals,
   groupPoursByDay,
+  levelAxisRange,
   levelSeries,
   poursInRange,
   summarizePours,
@@ -221,20 +220,17 @@ const GROUPS_PER_PAGE = 10
 const vessel = ref(null)
 const vesselName = computed(() => vessel.value?.name ?? '')
 
-const CHART_VIEWS = [
-  { label: 'Level', value: 'level' },
-  { label: 'Per day', value: 'daily' }
-]
-const chartView = ref('level')
 const rangeHours = ref(null)
 
 const status = ref('loading')
 const records = ref([])
 const currentPage = ref(1)
-const chartCanvas = ref(null)
+const levelCanvas = ref(null)
+const dailyCanvas = ref(null)
 
-// The chart instance stays outside Vue reactivity.
-let chart = null
+// The chart instances stay outside Vue reactivity.
+let levelChart = null
+let dailyChart = null
 let loadId = 0
 
 // The API serialises UTC timestamps without an offset.
@@ -263,7 +259,7 @@ const truncated = computed(() => records.value.length > POUR_CHART_LIMIT)
 const rangedRecords = computed(() => poursInRange(chartRecords.value, rangeHours.value))
 const series = computed(() => levelSeries(rangedRecords.value))
 const totals = computed(() => dailyTotals(rangedRecords.value, timeZone))
-const hasChartData = computed(() => (chartView.value === 'level' ? series : totals).value.length > 0)
+const hasChartData = computed(() => series.value.length > 0)
 const summary = computed(() => summarizePours(chartRecords.value, timeZone))
 const groups = computed(() => groupPoursByDay(records.value, timeZone))
 
@@ -361,13 +357,15 @@ function themeColors() {
 }
 
 function destroyChart() {
-  chart?.destroy()
-  chart = null
+  levelChart?.destroy()
+  levelChart = null
+  dailyChart?.destroy()
+  dailyChart = null
 }
 
 function drawChart() {
   destroyChart()
-  if (status.value !== 'ready' || !hasChartData.value || !chartCanvas.value) return
+  if (status.value !== 'ready' || !hasChartData.value || !levelCanvas.value || !dailyCanvas.value) return
 
   const colors = themeColors()
   const axis = (title) => ({
@@ -376,16 +374,15 @@ function drawChart() {
     border: { color: colors.grid },
     title: { display: !!title, text: title, color: colors.text }
   })
-  if (chartView.value === 'level') drawLevel(colors, axis)
-  else drawDaily(colors, axis)
+  drawLevel(colors, axis)
+  drawDaily(colors, axis)
 }
 
 function drawLevel(colors, axis) {
   const points = series.value
-  const maxLevel = Math.max(...points.map((p) => p.level))
-  const capacity = Math.max(Number(vessel.value?.totalVolume) || 0, maxLevel)
+  const range = levelAxisRange(points, Number(vessel.value?.totalVolume) || 0)
 
-  chart = new Chart(chartCanvas.value, {
+  levelChart = new Chart(levelCanvas.value, {
     type: 'line',
     data: {
       datasets: [
@@ -407,7 +404,7 @@ function drawLevel(colors, axis) {
       interaction: { mode: 'nearest', intersect: false, axis: 'x' },
       scales: {
         x: { ...axis(), type: 'time' },
-        y: { ...axis(`Level (${unit.value})`), min: 0, max: toUnit(capacity) }
+        y: { ...axis(`Level (${unit.value})`), min: toUnit(range.min), max: toUnit(range.max) }
       },
       plugins: {
         legend: { display: false },
@@ -436,7 +433,7 @@ function drawLevel(colors, axis) {
 function drawDaily(colors, axis) {
   const days = daysBetween(totals.value[0].day, totals.value[totals.value.length - 1].day)
   const byDay = new Map(totals.value.map((t) => [t.day, t]))
-  chart = new Chart(chartCanvas.value, {
+  dailyChart = new Chart(dailyCanvas.value, {
     type: 'bar',
     data: {
       labels: days,
@@ -487,7 +484,6 @@ function drawDaily(colors, axis) {
 watch(
   [
     status,
-    chartView,
     series,
     totals,
     () => config.isVolumeUs,
@@ -499,14 +495,14 @@ watch(
 )
 onBeforeUnmount(destroyChart)
 
-// A chip also resets the zoom: a new range redraws the chart, the same range restores it.
+// A chip also resets the zoom: a new range redraws the charts, the same range restores it.
 function selectRange(hours) {
   rangeHours.value = hours
-  chart?.resetZoom?.()
+  levelChart?.resetZoom?.()
 }
 
 function resetZoom() {
-  chart?.resetZoom?.()
+  levelChart?.resetZoom?.()
 }
 
 async function load() {

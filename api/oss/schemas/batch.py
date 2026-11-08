@@ -97,7 +97,7 @@ class BatchBase(BaseModel):
 
 
 def abv_from_gravity(og: Optional[float], fg: Optional[float]) -> Optional[float]:
-    """Alcohol by volume in percent from an original and a final gravity, or None if either is missing."""
+    """Alcohol by volume in percent from original and final gravity, or None if one is missing."""
     if og is None or fg is None:
         return None
     return quantise((og - fg) * 131.25, "percent")

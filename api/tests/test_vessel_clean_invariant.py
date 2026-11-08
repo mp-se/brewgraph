@@ -177,7 +177,7 @@ def test_create_clean_stores_nothing_remaining(app_client):
 
 
 def test_draining_a_keg_by_pouring_is_empty_not_clean(app_client):
-    """A keg poured to zero keeps its batch and status; only the tap is released."""
+    """A keg poured to empty or below keeps its batch and status; only the tap is released."""
     test_init()
     vessel_id = _on_tap_with_batch(app_client)
 
@@ -185,7 +185,7 @@ def test_draining_a_keg_by_pouring_is_empty_not_clean(app_client):
     assert r.status_code == 201
 
     body = app_client.get(f"/vessels/{vessel_id}", headers=headers).json()
-    assert body["volumeRemaining"] == 0
+    assert body["volumeRemaining"] < 0
     assert body["tapId"] is None
     assert body["status"] == "serving"
     assert body["batchId"] is not None

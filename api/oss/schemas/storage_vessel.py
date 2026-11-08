@@ -63,7 +63,7 @@ class StorageVesselBase(BaseModel):
     name: str = Field(max_length=60)
     fill_date: date
     total_volume: float = Field(ge=0)
-    volume_remaining: float = Field(ge=0)
+    volume_remaining: float
     bottle_volume: Optional[float] = None
     bottle_count: Optional[int] = Field(default=None, ge=0)
     bottles_remaining: Optional[int] = Field(default=None, ge=0)
@@ -94,7 +94,7 @@ class StorageVesselCreate(StorageVesselBase):
     tap_id: Optional[uuid.UUID] = None
     fill_date: Optional[date] = None
     total_volume: Optional[float] = Field(default=None, ge=0)
-    volume_remaining: Optional[float] = Field(default=None, ge=0)
+    volume_remaining: Optional[float] = None
     serving_temp_alert_enabled: Optional[bool] = None
     serving_temp_min: Optional[float] = None
     serving_temp_max: Optional[float] = None
@@ -156,7 +156,7 @@ class StorageVesselUpdate(BaseModel):
     name: Optional[str] = Field(default=None, max_length=60)
     fill_date: Optional[date] = None
     total_volume: Optional[float] = Field(default=None, ge=0)
-    volume_remaining: Optional[float] = Field(default=None, ge=0)
+    volume_remaining: Optional[float] = None
     bottle_volume: Optional[float] = None
     bottle_count: Optional[int] = Field(default=None, ge=0)
     bottles_remaining: Optional[int] = Field(default=None, ge=0)

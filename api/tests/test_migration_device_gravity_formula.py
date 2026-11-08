@@ -47,6 +47,7 @@ def _run(url: str, action, revision: str) -> None:
 
 
 def test_upgrade_adds_and_downgrade_removes_the_columns(tmp_path):
+    """Upgrade adds the gravity formula columns and downgrade removes them."""
     url = f"sqlite:///{tmp_path / 'gravity.db'}"
     _run(url, command.upgrade, "000")
     assert not COLUMNS & _device_columns(url)
@@ -62,7 +63,7 @@ def test_upgrade_adds_and_downgrade_removes_the_columns(tmp_path):
 
 
 def test_upgrade_tolerates_columns_that_already_exist(tmp_path):
-    """A database made while these columns were part of 000 upgrades without a duplicate-column error."""
+    """A database made while these columns were part of 000 upgrades without a duplicate column."""
     url = f"sqlite:///{tmp_path / 'preexisting.db'}"
     _run(url, command.upgrade, "000")
     engine = create_engine(url)

@@ -179,7 +179,9 @@ async def get_device_log(
     """
     if rotated:
         generation = 1  # Legacy compatibility for clients requesting .log.1.
-    logger.info("Endpoint GET /devices/logs/%s generation=%d before=%d", chip_id, generation, before)
+    logger.info(
+        "Endpoint GET /devices/logs/%s generation=%d before=%d", chip_id, generation, before
+    )
     if not re.fullmatch(r"[0-9a-fA-F]{6}", chip_id):
         raise HTTPException(status_code=400, detail="Invalid chip_id")
     suffix = "" if generation == 0 else f".{generation}"

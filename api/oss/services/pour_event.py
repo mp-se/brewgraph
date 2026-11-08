@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
@@ -173,10 +173,7 @@ class PourEventService(BaseService[PourEvent, PourEventCreate, PourEventCreate])
             update(StorageVessel)
             .where(StorageVessel.id == vessel_id)
             .values(
-                volume_remaining=case(
-                    (StorageVessel.volume_remaining <= amount, 0.0),
-                    else_=StorageVessel.volume_remaining - amount,
-                )
+                volume_remaining=StorageVessel.volume_remaining - amount
             )
         )
         self.db_session.refresh(vessel)
@@ -189,7 +186,7 @@ class PourEventService(BaseService[PourEvent, PourEventCreate, PourEventCreate])
             batch_id=vessel.batch_id,
             tap_id=tap_id,
             pour_amount=amount,
-            volume_remaining=max(vessel.volume_remaining, 0.0),
+            volume_remaining=vessel.volume_remaining,
             is_manual=False,
             **({"created_at": created_at} if created_at is not None else {}),
         )

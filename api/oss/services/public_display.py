@@ -141,7 +141,10 @@ class PublicDisplayService:
             serving_since=datetime.combine(vessel.fill_date, time.min, tzinfo=UTC),
             total_volume=vessel.total_volume,
             volume_remaining=max(0.0, vessel.volume_remaining),
-            volume_poured=max(0.0, vessel.total_volume - vessel.volume_remaining),
+            volume_poured=min(
+                vessel.total_volume,
+                max(0.0, vessel.total_volume - vessel.volume_remaining),
+            ),
             temperature=temperature.temperature if temperature is not None else None,
             temperature_at=temperature.created_at if temperature is not None else None,
             pressure=pressure.pressure if pressure is not None else None,

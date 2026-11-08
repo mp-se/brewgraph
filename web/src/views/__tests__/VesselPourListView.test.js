@@ -56,8 +56,9 @@ function mountView() {
   })
 }
 
-const lastChart = () => chartCtor.mock.calls[chartCtor.mock.calls.length - 1][1]
-const lastInstance = () => chartCtor.mock.results[chartCtor.mock.results.length - 1].value
+const lastIndexOf = (type) => chartCtor.mock.calls.map(([, cfg]) => cfg.type).lastIndexOf(type)
+const chartOf = (type) => chartCtor.mock.calls[lastIndexOf(type)]?.[1]
+const instanceOf = (type) => chartCtor.mock.results[lastIndexOf(type)].value
 
 describe('VesselPourListView', () => {
   beforeEach(() => {
@@ -102,9 +103,8 @@ describe('VesselPourListView', () => {
     expect(wrapper.get('[data-test="summary"]').text()).toBe(
       'Latest level 17.2 L. Total poured 1.8 L. Busiest day Sun 1 Nov, 1.8 L.'
     )
-    expect(chartCtor).toHaveBeenCalledTimes(1)
-    expect(chartCtor.mock.calls[0][1].type).toBe('line')
-    expect(chartCtor.mock.calls[0][1].options.scales.y.max).toBe(19)
+    expect(chartCtor).toHaveBeenCalledTimes(2)
+    expect(chartOf('line').options.scales.y.max).toBe(19)
     wrapper.unmount()
   })
 
@@ -138,22 +138,20 @@ describe('VesselPourListView', () => {
     wrapper.unmount()
   })
 
-  it('shows one chart at a time and keeps the choice while the page is open', async () => {
+  it('shows the level chart and the per-day chart together, with no chart switch', async () => {
     const wrapper = mountView()
     await flushPromises()
-    expect(wrapper.findAll('canvas')).toHaveLength(1)
-    expect(wrapper.get('[data-test="view-level"]').attributes('data-variant')).toBe('primary')
-    expect(lastChart().type).toBe('line')
-
-    await wrapper.get('[data-test="view-daily"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.findAll('canvas')).toHaveLength(1)
-    expect(wrapper.get('[data-test="view-daily"]').attributes('data-variant')).toBe('primary')
-    expect(lastChart().type).toBe('bar')
+    expect(wrapper.findAll('canvas')).toHaveLength(2)
+    expect(chartOf('line')).toBeDefined()
+    expect(chartOf('bar')).toBeDefined()
+    expect(wrapper.find('[data-test="chart-views"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="view-level"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="view-daily"]').exists()).toBe(false)
 
     await wrapper.get('[data-test="range-24h"]').trigger('click')
     await flushPromises()
-    expect(lastChart().type).toBe('bar')
+    expect(wrapper.findAll('canvas')).toHaveLength(2)
+    expect(chartOf('bar')).toBeDefined()
     wrapper.unmount()
   })
 
@@ -166,7 +164,7 @@ describe('VesselPourListView', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.get('[data-test="range-All"]').attributes('data-variant')).toBe('primary')
-    expect(lastChart().data.datasets[0].data).toHaveLength(3)
+    expect(chartOf('line').data.datasets[0].data).toHaveLength(3)
     const summary = wrapper.get('[data-test="summary"]').text()
 
     await wrapper.get('[data-test="range-24h"]').trigger('click')
@@ -174,7 +172,7 @@ describe('VesselPourListView', () => {
 
     expect(wrapper.get('[data-test="range-24h"]').attributes('data-variant')).toBe('primary')
     expect(wrapper.get('[data-test="range-All"]').attributes('data-variant')).toBe('outline-secondary')
-    expect(lastChart().data.datasets[0].data).toHaveLength(2)
+    expect(chartOf('line').data.datasets[0].data).toHaveLength(2)
     expect(wrapper.get('[data-test="summary"]').text()).toBe(summary)
     expect(wrapper.findAll('[data-test="day-group"]')).toHaveLength(2)
     wrapper.unmount()
@@ -191,33 +189,28 @@ describe('VesselPourListView', () => {
     wrapper.unmount()
   })
 
-  it('offers reset zoom on the level chart only and resets it', async () => {
+  it('offers reset zoom for the level chart and resets it', async () => {
     const wrapper = mountView()
     await flushPromises()
-    expect(lastChart().options.plugins.zoom.zoom.wheel.enabled).toBe(true)
-    expect(lastChart().options.plugins.zoom.zoom.pinch.enabled).toBe(true)
-    expect(lastChart().options.plugins.zoom.zoom.mode).toBe('x')
+    expect(chartOf('line').options.plugins.zoom.zoom.wheel.enabled).toBe(true)
+    expect(chartOf('line').options.plugins.zoom.zoom.pinch.enabled).toBe(true)
+    expect(chartOf('line').options.plugins.zoom.zoom.mode).toBe('x')
+    expect(chartOf('bar').options.plugins.zoom).toBeUndefined()
 
-    const level = lastInstance()
+    const level = instanceOf('line')
     await wrapper.get('[data-test="reset-zoom"]').trigger('click')
     expect(level.resetZoom).toHaveBeenCalledTimes(1)
 
     await wrapper.get('[data-test="range-All"]').trigger('click')
     expect(level.resetZoom).toHaveBeenCalledTimes(2)
-
-    await wrapper.get('[data-test="view-daily"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-test="reset-zoom"]').exists()).toBe(false)
-    expect(lastChart().options.plugins.zoom).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('hides the switch and the chips when there are no pours', async () => {
+  it('hides the chips when there are no pours', async () => {
     pourStore.listPours.mockResolvedValue([])
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.find('[data-test="chart-views"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="ranges"]').exists()).toBe(false)
     wrapper.unmount()
   })

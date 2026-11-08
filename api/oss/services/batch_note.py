@@ -102,7 +102,7 @@ class BatchNoteService(BaseService):
             select(self.model).where(self.model.id == note_id, self.model.batch_id == batch_id)
         )
 
-    def update_note(
+    def update_note(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         batch_id: UUID,
         note_id: UUID,

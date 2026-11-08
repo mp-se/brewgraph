@@ -131,7 +131,7 @@ def test_throttle_returns_retry_after_header(app_client):
 
 
 def test_kegmon_beer_abv_prefers_the_measured_value(app_client):
-    """kegmon/beer sends the measured ABV when both measured gravities exist, else the planned one."""
+    """kegmon/beer sends the measured ABV when both measured gravities exist, else the planned."""
     from tests.test_ingest_handler_registry import (  # pylint: disable=import-outside-toplevel
         _setup_tap_with_vessel, headers as reg_headers,
     )

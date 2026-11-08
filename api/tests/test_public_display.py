@@ -223,6 +223,30 @@ def test_public_taps_return_sanitized_current_keg_snapshots(root_client):
     assert data[1] == {"tapName": "Tap 5", "serving": None}
 
 
+def test_public_taps_show_a_negative_keg_level_as_zero(root_client):
+    """A stored level below zero is shown as 0 in the keg and the last pour."""
+    test_init()
+    _add_public_fixture()
+    db = create_session()
+    try:
+        db.query(StorageVessel).filter(StorageVessel.vessel_type == "keg").update(
+            {"volume_remaining": -3.5}
+        )
+        db.query(PourEvent).update({"volume_remaining": -3.5})
+        db.commit()
+    finally:
+        db.close()
+    with patch("oss.routers.public_display.read_key", return_value=None), \
+         patch("oss.routers.public_display.write_key", return_value=True):
+        response = root_client.get("/t")
+
+    assert response.status_code == 200
+    serving = response.json()[0]["serving"]
+    assert serving["volumeRemaining"] == 0.0
+    assert serving["volumePoured"] == serving["totalVolume"]
+    assert serving["lastPour"]["volumeRemaining"] == 0.0
+
+
 def test_public_bottles_are_separate_and_exclude_empty_or_deleted_vessels(root_client):
     """GET /b has no tap/keg data and returns only public packaged stock."""
     test_init()

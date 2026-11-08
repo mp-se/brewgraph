@@ -10,90 +10,46 @@
 -->
 
 <template>
-  <div style="position: relative">
-    <label class="app-field-label">Yeast</label>
-    <input
-      type="text"
-      class="app-native-input"
-      v-model="yeastQuery"
+  <div>
+    <AppAutocomplete
+      :model-value="selected"
+      label="Yeast"
+      test-id="yeast-autocomplete"
+      value-key="productId"
+      label-key="name"
+      :search="searchStrains"
       :disabled="global.disabled"
-      placeholder="Search yeast strains…"
-      autocomplete="off"
-      @focus="onYeastFocus"
-      @blur="onYeastBlur"
-      @input="onYeastInput"
-    />
-    <ul
-      v-if="yeastDropdownOpen && yeastSuggestions.length"
-      class="app-list-group shadow-1"
-      style="position: absolute; z-index: 1000; width: 100%; max-height: 220px; overflow-y: auto"
+      empty-text="No strains found"
+      clearable
+      @update:model-value="onSelect"
     >
-      <li
-        v-for="s in yeastSuggestions"
-        :key="s.id"
-        class="app-list-group__item cursor-pointer q-py-xs"
-        style="cursor: pointer; font-size: 0.85rem"
-        @mousedown.prevent="selectYeast(s)"
-      >
-        <strong>{{ s.productId }}</strong> {{ s.name }}
-        <small class="text-grey-7 q-ml-xs">{{ s.laboratory }}</small>
-      </li>
-    </ul>
-    <div v-if="yeastProductId" class="app-field-help text-grey-7">
-      ID: {{ yeastProductId }}
-      <a href="#" class="q-ml-sm text-negative" @click.prevent="clearYeast">×&nbsp;clear</a>
-    </div>
+      <template #option="{ option }">
+        <span><strong>{{ option.productId }}</strong> {{ option.name }}
+          <small class="text-grey-7 q-ml-xs">{{ option.laboratory }}</small></span>
+      </template>
+    </AppAutocomplete>
+    <div v-if="yeastProductId" class="app-field-help text-grey-7">ID: {{ yeastProductId }}</div>
   </div>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed } from 'vue'
 import { global, yeastStrainStore } from '@/modules/pinia'
-import { logDebug } from '@/ui'
+import AppAutocomplete from '@/ui/AppAutocomplete.vue'
 
 const yeast = defineModel('yeast', { type: String, default: '' })
 const yeastProductId = defineModel('yeastProductId', { type: String, default: '' })
 
-const yeastQuery = ref('')
-const yeastDropdownOpen = ref(false)
-const yeastSuggestions = ref([])
+// A batch can carry a yeast that is not in the library (Brewfather sync, BeerXML import);
+// it is shown by name until the user picks a library strain.
+const selected = computed(() => (yeast.value || yeastProductId.value
+  ? { productId: yeastProductId.value, name: yeast.value }
+  : null))
 
-// Keep the query in sync when the batch's yeast changes externally
-// (initial load, Brewfather sync, BeerXML import).
-watch(yeast, (value) => { yeastQuery.value = value ?? '' }, { immediate: true })
+const searchStrains = (query) => yeastStrainStore.search(query)
 
-function onYeastFocus() {
-  logDebug('YeastSelector.onYeastFocus()', `query="${yeastQuery.value}" loaded=${yeastStrainStore.loaded} strains=${yeastStrainStore.strains.length}`)
-  yeastSuggestions.value = yeastStrainStore.search(yeastQuery.value)
-  logDebug('YeastSelector.onYeastFocus()', `suggestions=${yeastSuggestions.value.length}`)
-  yeastDropdownOpen.value = true
+function onSelect(strain) {
+  yeast.value = strain?.name ?? ''
+  yeastProductId.value = strain?.productId ?? ''
 }
-
-function onYeastInput() {
-  logDebug('YeastSelector.onYeastInput()', `query="${yeastQuery.value}"`)
-  yeastSuggestions.value = yeastStrainStore.search(yeastQuery.value)
-  yeastDropdownOpen.value = true
-}
-
-function onYeastBlur() {
-  setTimeout(() => {
-    yeastDropdownOpen.value = false
-  }, 150)
-  // Revert query if user typed without selecting from library
-  yeastQuery.value = yeast.value
-}
-
-function selectYeast(strain) {
-  yeast.value = strain.name
-  yeastProductId.value = strain.productId
-  yeastQuery.value = strain.name
-  yeastDropdownOpen.value = false
-}
-
-function clearYeast() {
-  yeast.value = ''
-  yeastProductId.value = ''
-  yeastQuery.value = ''
-}
-
 </script>

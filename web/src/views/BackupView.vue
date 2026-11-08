@@ -10,7 +10,7 @@
 -->
 
 <template>
-  <div class="app-page">
+  <div class="app-page app-page--form">
     <p></p>
     <p class="text-h6">Backup & Restore</p>
     <hr />

@@ -10,16 +10,11 @@
 -->
 
 <template>
-  <div class="app-page">
+  <div class="app-page app-page--form">
     <AppPageHeader title="Batch" />
 
     <template v-if="batch != null">
-      <div v-if="!isNew()" class="app-button-group q-mb-md" role="group" aria-label="Batch tabs">
-        <app-button type="button" :variant="activeBatchTab === 'batch' ? 'primary' : 'outline-secondary'" :aria-pressed="activeBatchTab === 'batch'" @click="selectBatchTab('batch')">Batch</app-button>
-        <app-button type="button" :variant="activeBatchTab === 'measurements' ? 'primary' : 'outline-secondary'" :aria-pressed="activeBatchTab === 'measurements'" @click="selectBatchTab('measurements')">Measurements</app-button>
-      </div>
-      <BatchMeasurementsFragment v-if="!isNew() && activeBatchTab === 'measurements'" :key="batch.id" :batch="batch" />
-      <div v-show="activeBatchTab === 'batch'" class="row q-col-gutter-lg batch-editor-layout">
+      <div class="row q-col-gutter-lg batch-editor-layout">
       <div :class="!isNew() ? 'col-md-9 batch-editor-layout__main' : 'col-md-12 batch-editor-layout__main'">
       <form
         ref="batchForm"
@@ -82,7 +77,6 @@
           :can-fermentation-control="Boolean(batch.chamberDeviceId && batch.fermentationSteps != '')"
           :fermentation-control-disabled="global.batchChanged"
           :batch-id="router.currentRoute.value.params.id"
-          @export="exportBatchJson"
           @archive="archiveBatch"
           @unarchive="unarchiveBatch"
           @imported="applyBeerXmlImport"
@@ -119,6 +113,7 @@
         <BatchNotesFragment :batch-id="batch.id" :read-only="isArchived" />
       </div>
       </div><!-- /row -->
+
     </template>
 
     <template v-else>
@@ -141,8 +136,6 @@ import {
   config
 } from '@/modules/pinia'
 import { storeToRefs } from 'pinia'
-import { download } from '@/modules/utils'
-import { buildExportDocument } from '@/modules/backup/exportDocument'
 import { Batch } from '@/modules/classes'
 import router from '@/modules/router'
 import { logDebug } from '@/ui'
@@ -154,7 +147,6 @@ import BatchVesselsFragment from '@/fragments/BatchVesselsFragment.vue'
 import BatchDryHopsFragment from '@/fragments/BatchDryHopsFragment.vue'
 import BatchDetailsFormFragment from '@/fragments/BatchDetailsFormFragment.vue'
 import BatchEditorActions from '@/components/BatchEditorActions.vue'
-import BatchMeasurementsFragment from '@/fragments/BatchMeasurementsFragment.vue'
 import { useDeviceOptions } from '@/modules/useDeviceOptions'
 import {
   parseFermentationStepsForEditor,
@@ -165,16 +157,6 @@ import {
 import { persistDryHops } from '@/modules/dryHopEditor'
 
 const batch = ref(null)
-const activeBatchTab = computed(() => {
-  const query = router.currentRoute.value.query ?? {}
-  return query.tab === 'measurements' || ['gravity', 'pressure', 'temp'].includes(query.tab) || (!query.tab && query.view)
-    ? 'measurements' : 'batch'
-})
-
-function selectBatchTab(tab) {
-  void router.replace({ query: { ...(router.currentRoute.value.query ?? {}), tab } })
-}
-
 const batchSaved = ref(null)
 const showValidation = ref(false)
 const isSaving = ref(false)
@@ -341,40 +323,6 @@ function batchChanged() {
 
 function isNew() {
   return router.currentRoute.value.params.id == 'new' ? true : false
-}
-
-/**
- * Download this batch as a `brewgraph-batch-export-v1` document.
- *
- * Assembled client-side from the ordinary REST responses; see
- * `modules/backup/exportDocument.ts`. The container is a list even for a single
- * batch, so the same reader handles this file and a whole-dataset backup.
- */
-async function exportBatchJson() {
-  logDebug('BatchView.exportBatchJson()', batch.value?.id)
-
-  const id = batch.value?.id
-  if (!id) return
-
-  const releaseBusy = global.acquireBusy()
-  try {
-    // Refetch rather than exporting the in-memory batch: the view holds an
-    // edited copy that may not have been saved, and an export must record what
-    // is stored, not what is on screen.
-    const stored = await batchStore.getBatch(id)
-    if (!stored) {
-      global.messageError = 'Failed to fetch batch with id ' + id
-      return
-    }
-    const doc = buildExportDocument({
-      batches: [stored],
-      devices: deviceStore.deviceList ?? []
-    })
-    const safeName = (stored.name || 'batch').replace(/[^a-zA-Z0-9-_]+/g, '_')
-    download(JSON.stringify(doc, null, 2), 'application/json', `brewgraph_${safeName}.json`)
-  } finally {
-    releaseBusy()
-  }
 }
 
 const { updatedBatchData } = storeToRefs(global)

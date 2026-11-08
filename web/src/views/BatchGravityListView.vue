@@ -366,7 +366,7 @@ onMounted(async () => {
   const batch = await batchStore.getBatch(batchId)
   if (batch) batchName.value = batch.name
 
-  const gl = await gravityStore.getGravityListForBatch(batchId)
+  const gl = await gravityStore.getGravityListForBatch(batchId, 500, { includeExcluded: true })
   if (gl) {
     gravityList.value = gl
     applySortList(gravityList.value)

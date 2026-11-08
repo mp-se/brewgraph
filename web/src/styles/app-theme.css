@@ -104,9 +104,42 @@ body {
 }
 
 .app-page {
-  max-width: 1140px;
+  max-width: 2400px;
   margin: 0 auto;
   padding: 12px;
+}
+
+/* Screens that are mainly single-column form fields keep a readable line length. */
+.app-page.app-page--form {
+  max-width: 1140px;
+}
+
+/* One responsive grid of equal-width cards for the home dashboard. */
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-stack) var(--app-space-inline);
+  align-items: start;
+}
+
+.home-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1440px) {
+  .home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1920px) {
+  .home-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 2400px) {
+  .home-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 /* Keep Quasar's sm/md/lg grid utilities visually equivalent inside app pages. */
@@ -146,11 +179,6 @@ body {
 .app-validation.was-validated .app-form-field:has(:invalid) .app-field-label,
 .app-validation.was-validated .app-form-field:has(:invalid) .app-field-help {
   color: var(--danger);
-}
-
-/* A gutter row that follows other content keeps its children's top padding as the gap. */
-.app-page .row.q-col-gutter-md.home-status-cards {
-  margin-top: 0;
 }
 
 /* Dividers use one rhythm everywhere, regardless of Quasar's default hr styling. */
@@ -583,6 +611,9 @@ textarea.app-native-input--dense {
 .app-list-group { padding: 0; margin: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--app-radius); }
 .app-list-group__item { display: block; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .app-list-group__item:last-child { border-bottom: 0; }
+.app-popup-list { position: absolute; z-index: 1000; width: 100%; max-height: 220px; overflow-y: auto; background: var(--bg-elevated); color: var(--text-primary); }
+.app-autocomplete__menu { background: var(--bg-elevated); color: var(--text-primary); max-height: 220px; }
+.app-autocomplete__empty { color: var(--text-secondary); }
 .app-pagination { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .app-pagination__link { display: block; min-width: 36px; padding: 4px 8px; border: 1px solid var(--border); color: var(--link); cursor: pointer; }
 .app-pagination__item.active .app-pagination__link,
@@ -704,7 +735,10 @@ textarea.app-native-input--dense {
   border-color: var(--info);
 }
 
-@media (max-width: 599px) {
+@media (min-width: 600px) {
   .app-page { padding: 16px; }
+}
+
+@media (max-width: 599px) {
   .app-page-heading { grid-template-columns: 1fr; }
 }

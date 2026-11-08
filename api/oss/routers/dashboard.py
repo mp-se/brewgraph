@@ -389,9 +389,18 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
             ))
 
     # --- ready vessels (filled, conditioning complete, or assigned to taps) ---
+    # A vessel is listed by the name of its batch, and not at all when that batch already has a
+    # row; its own name is used only when it holds no batch.
     taps_vessel_ids = {t.vessel_id for t in dashboard_taps if t.vessel_id}
+    listed_batch_ids = {b.id for b in ready_batches}
+    active_vessels = vessel_service.list_active()
+    ready_vessel_batch_names = batch_service.get_names_by_ids(
+        [v.batch_id for v in active_vessels if v.batch_id]
+    )
     ready_vessels: List[DashboardReadyItem] = []
-    for v in vessel_service.list_active():
+    for v in active_vessels:
+        if v.batch_id in listed_batch_ids:
+            continue
         ready_date: Optional[Any] = None
         # Check if vessel is filled with conditioning complete
         if v.status == "filled":
@@ -405,7 +414,7 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
         if ready_date and ready_date <= today:
             ready_vessels.append(DashboardReadyItem(
                 id=v.id,
-                name=v.name,
+                name=ready_vessel_batch_names.get(v.batch_id) or v.name,
                 kind="vessel",
                 ready_date=ready_date,
             ))

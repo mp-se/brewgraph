@@ -15,7 +15,7 @@ from sqlalchemy import JSON, TIMESTAMP
 from sqlalchemy.types import TypeDecorator
 
 
-class JsonDocument(TypeDecorator):  # pylint: disable=abstract-method
+class JsonDocument(TypeDecorator):  # pylint: disable=abstract-method,too-many-ancestors
     """Store structured documents in a database JSON column."""
 
     impl = JSON

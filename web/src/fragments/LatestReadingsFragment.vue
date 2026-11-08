@@ -10,7 +10,7 @@
 -->
 
 <template>
-  <div class="col-md-4" v-if="readings && readings.length > 0">
+  <div v-if="readings && readings.length > 0">
     <AppCard :header="title" title="">
       <q-markup-table class="app-table app-table--dense app-table--striped q-mb-none">
         <thead>

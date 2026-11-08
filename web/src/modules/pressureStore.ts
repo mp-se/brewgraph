@@ -30,13 +30,23 @@ export const usePressureStore = defineStore('pressureStore', {
     pressure: [] as StoredPressure[]
   }),
   actions: {
-    async getPressureListForBatch(batchId: string, limit = 500): Promise<StoredPressure[] | null> {
+    /** Excluded readings are left out unless `includeExcluded` is set (only the list screen needs them). */
+    async getPressureListForBatch(
+      batchId: string,
+      limit = 500,
+      { includeExcluded = false }: { includeExcluded?: boolean } = {}
+    ): Promise<StoredPressure[] | null> {
       logDebug('pressureStore.getPressureListForBatch()', batchId)
       const releaseBusy = global.acquireBusy()
       try {
         const all = await fetchAllCursorPages<Record<string, unknown>>(async (cursor) => {
           const path =
-            'batches/' + batchId + '/pressure?limit=' + limit + (cursor ? '&cursor=' + cursor : '')
+            'batches/' +
+            batchId +
+            '/pressure?limit=' +
+            limit +
+            (includeExcluded ? '&includeExcluded=true' : '') +
+            (cursor ? '&cursor=' + cursor : '')
           const json = await apiJson<CursorResponse>('GET', path, undefined, { busy: false })
           if (!json) return null
           return { items: json.items, hasMore: json.hasMore, nextCursor: json.nextCursor ?? null }

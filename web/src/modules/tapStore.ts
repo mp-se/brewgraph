@@ -47,7 +47,9 @@ export const useTapStore = defineStore('tapStore', {
       } else if (method === 'create') {
         const tap = await this.getTap(id)
         if (tap && tap.id) {
-          this.taps.push(tap)
+          const idx = this.taps.findIndex((t) => t.id === id)
+          if (idx !== -1) this.taps.splice(idx, 1, tap)
+          else this.taps.push(tap)
           logDebug('tapStore.processEvent()', 'Added tap with', id)
           global.updatedTapData += 1
         }

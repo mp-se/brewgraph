@@ -56,10 +56,38 @@ describe('TapListView', () => {
 
     expect(mockedAxios.get).toHaveBeenCalledWith('/d/tenant-token');
     expect(mockedAxios.get).toHaveBeenCalledWith('/t/tenant-token');
-    expect(wrapper.text()).toContain('Tap 4');
     expect(wrapper.text()).toContain('Hazy IPA');
+    expect(wrapper.find('h2').text()).toBe('Hazy IPA');
+    expect(wrapper.find('.tap-name').text()).toBe('Tap 4');
     expect(wrapper.text()).toContain('12.4 / 20.0 L');
     expect(wrapper.text()).not.toContain('servingVesselId');
+  });
+
+  it('headlines a serving tap with the beer name and shows the tap name under it; an empty tap is headlined by its tap name', async () => {
+    mockedAxios.get.mockImplementation((url: string) => Promise.resolve({
+      data: url === '/d'
+        ? { breweryName: 'B', logoUrl: null, theme: 'dark', primaryColor: null }
+        : [{
+          tapName: 'Imperial Stout 2024 - Licorice', beerName: 'Irish Red Ale',
+          serving: {
+            servingSince: '2026-09-13T10:30:00Z', totalVolume: 19,
+            volumeRemaining: 5, volumePoured: 14, temperature: null,
+            temperatureAt: null, pressure: null, pressureAt: null, lastPour: null,
+          },
+        }, { tapName: 'Tap 7', beerName: null, serving: null }],
+    }));
+    const wrapper = mount(TapListView);
+    await flushPromises();
+
+    const [serving, empty] = wrapper.findAll('article');
+    expect(serving.find('h2').text()).toBe('Irish Red Ale');
+    expect(serving.find('.tap-name').text()).toBe('Imperial Stout 2024 - Licorice');
+    expect(serving.find('h2').text()).not.toContain('Imperial Stout 2024 - Licorice');
+    expect(serving.text().split('Irish Red Ale')).toHaveLength(2);
+    expect(empty.find('.tap-name').exists()).toBe(false);
+    expect(empty.find('h2').text()).toBe('Tap 7');
+    expect(empty.text()).toContain('Available');
+    wrapper.unmount();
   });
 
   it('shows no leading separator when ABV is missing', async () => {

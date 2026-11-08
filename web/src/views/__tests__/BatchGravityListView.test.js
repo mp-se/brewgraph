@@ -160,7 +160,9 @@ describe('BatchGravityListView', () => {
     await nextTick()
 
     expect(mockStores.batch.getBatch).toHaveBeenCalledWith('1')
-    expect(mockStores.gravity.getGravityListForBatch).toHaveBeenCalledWith('1')
+    expect(mockStores.gravity.getGravityListForBatch).toHaveBeenCalledWith('1', 500, {
+      includeExcluded: true
+    })
     expect(wrapper.vm.batchName).toBe('Batch 1')
     expect(wrapper.vm.gravityList).toHaveLength(3)
   })

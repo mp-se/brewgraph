@@ -30,13 +30,13 @@
       <main :class="['tap-grid', { 'tap-grid-tv': tvMode }]">
         <article v-for="(tap, index) in taps" :key="`${tap.tapName}:${index}`" class="display-card">
           <div class="tap-heading">
-            <div class="tap-label">{{ tap.tapName }}</div>
+            <h2 class="tap-label">{{ tap.serving ? tap.beerName : tap.tapName }}</h2>
             <div v-if="tap.serving" class="remaining">
               {{ tap.serving.volumeRemaining.toFixed(1) }} / {{ tap.serving.totalVolume.toFixed(1) }} L
             </div>
           </div>
           <template v-if="tap.serving">
-            <h2>{{ tap.beerName }}</h2>
+            <p class="muted tap-name">{{ tap.tapName }}</p>
             <p v-if="tap.style" class="muted">{{ tap.style }}</p>
             <p class="stats">
               <span v-if="tap.abv != null">{{ tap.abv.toFixed(1) }}% ABV</span>

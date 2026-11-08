@@ -154,6 +154,7 @@
                     <template v-else>
                       <q-item v-close-popup clickable :disable="global.disabled" @click="unarchiveBatch(b.id)" data-testid="batch-unarchive-menu-action"><q-item-section avatar><q-icon name="unarchive" /></q-item-section><q-item-section>Unarchive batch</q-item-section></q-item>
                     </template>
+                    <q-item v-close-popup clickable :disable="global.disabled" @click="exportBatchJson(b.id)" data-testid="batch-export-json-menu-action"><q-item-section avatar><q-icon name="data_object" /></q-item-section><q-item-section>Export batch JSON</q-item-section></q-item>
                     <div v-if="b.gravityCount > 0 || b.pressureCount > 0 || b.temperatureCount > 0 || vesselCountForBatch(b.id) > 0" class="batch-list-actions__menu-separator" />
                     <template v-if="b.gravityCount > 0">
                       <div class="batch-list-actions__menu-heading">Gravity</div>
@@ -265,6 +266,7 @@ import { download } from '@/modules/utils'
 import { logDebug, logError } from '@/ui'
 import { apiFetch } from '@/modules/apiClient'
 import { createBatchCsvExports } from '@/modules/batchCsvExport'
+import { createBatchJsonExport } from '@/modules/batchJsonExport'
 import { useSortableList } from '@/modules/useSortableList'
 import { usePagination } from '@/modules/usePagination'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -486,6 +488,12 @@ const { exportBatchGravityCSV, exportBatchPressureCSV, exportBatchTemperatureCSV
     logDebug,
     logError
   })
+
+const { exportBatchJson } = createBatchJsonExport({
+  download,
+  global,
+  logDebug
+})
 </script>
 
 <style scoped>

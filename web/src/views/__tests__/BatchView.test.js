@@ -173,38 +173,19 @@ describe('BatchView', () => {
     })
 
   describe('Measurements', () => {
-    it('waits for batch counts before mounting the first measurement view', async () => {
-      let finishBatch
+    it('is the batch editor only: no measurement graphs and no readings requests', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({}) })
       routerMock.currentRoute.value.params.id = 'pressure-batch'
-      routerMock.currentRoute.value.query = { tab: 'measurements' }
-      piniaMocks.batchStore.getBatch.mockReturnValue(new Promise((resolve) => { finishBatch = resolve }))
-      const wrapper = mountWrapper()
-      expect(wrapper.find('[aria-label="Measurements"]').exists()).toBe(false)
-      finishBatch(new Batch({ id: 'pressure-batch', name: 'Pressure', pressureCount: 2 }))
-      await flushPromises()
-      expect(wrapper.find('[data-measurement="pressure"]').exists()).toBe(true)
-      expect(wrapper.find('[data-measurement="gravity"]').exists()).toBe(false)
-      wrapper.unmount()
-    })
-
-    it('keeps the editor available and preserves the measurement choice when changing tabs', async () => {
-      routerMock.currentRoute.value.params.id = 'pressure-batch'
-      piniaMocks.batchStore.getBatch.mockResolvedValue(new Batch({ id: 'pressure-batch', name: 'Pressure', pressureCount: 2 }))
+      piniaMocks.batchStore.getBatch.mockResolvedValue(new Batch({ id: 'pressure-batch', name: 'Pressure', pressureCount: 2, temperatureCount: 1 }))
       const wrapper = mountWrapper()
       await flushPromises()
       expect(wrapper.get('.batch-editor-layout').isVisible()).toBe(true)
-      await wrapper.vm.selectBatchTab('measurements')
-      await flushPromises()
-      expect(wrapper.find('[data-measurement="pressure"]').exists()).toBe(true)
-      const fragment = wrapper.findComponent({ name: 'BatchMeasurementsFragment' })
-      await fragment.vm.selectMeasurementView('temp')
-      await flushPromises()
-      await wrapper.vm.selectBatchTab('batch')
-      await flushPromises()
-      expect(wrapper.get('.batch-editor-layout').isVisible()).toBe(true)
-      await wrapper.vm.selectBatchTab('measurements')
-      await flushPromises()
-      expect(wrapper.find('[data-measurement="temp"]').exists()).toBe(true)
+      expect(wrapper.find('[data-measurement]').exists()).toBe(false)
+      expect(wrapper.find('.batch-measurements').exists()).toBe(false)
+      expect(wrapper.find('[aria-label="Batch tabs"]').exists()).toBe(false)
+      const urls = fetchSpy.mock.calls.map((call) => String(call[0]))
+      expect(urls.filter((url) => /gravity|pressure|temp|reading/i.test(url))).toEqual([])
+      fetchSpy.mockRestore()
       wrapper.unmount()
     })
   })
@@ -498,25 +479,6 @@ describe('BatchView', () => {
       expect(wrapper.vm.batch.name).toBe('Refreshed')
       expect(piniaMocks.deviceStore.getFermentationSteps).toHaveBeenCalledWith('batch-refresh')
       expect(wrapper.vm.batch.fermentationSteps).toBe('')
-    })
-  })
-
-  describe('Batch export', () => {
-    it('downloads a JSON export for the persisted batch', async () => {
-      const stored = new Batch({ id: 'batch-1', name: 'Export batch' })
-      piniaMocks.batchStore.getBatch.mockResolvedValue(stored)
-      routerMock.currentRoute.value.params.id = 'batch-1'
-      const wrapper = mountWrapper()
-      await flushPromises()
-      wrapper.vm.batch = stored
-
-      await wrapper.vm.exportBatchJson()
-
-      expect(utilsMock.download).toHaveBeenCalledWith(
-        expect.any(String),
-        'application/json',
-        'brewgraph_Export_batch.json'
-      )
     })
   })
 

@@ -14,6 +14,8 @@ prediction.tap_id does not exist`, because the database predated that day's
 in-place migration edit. Nothing said so at startup, and tests could not: they
 build from `create_all` every run.
 """
+from unittest.mock import MagicMock
+
 import sqlalchemy as sa
 
 from core.schema_drift import find_drift, warn_on_drift
@@ -35,7 +37,7 @@ def test_no_drift_reported_when_the_database_matches():
     meta = _metadata_with_two_tables()
     meta.create_all(engine)
     try:
-        assert find_drift(engine, meta) == []
+        assert not find_drift(engine, meta)
     finally:
         engine.dispose()
 
@@ -68,8 +70,7 @@ def test_a_missing_table_is_reported():
 
 def test_warn_on_drift_never_raises():
     """Startup must survive a broken comparison — a false positive cannot take the API down."""
-    class _Exploding:
-        def connect(self):
-            raise RuntimeError("no database")
+    exploding = MagicMock()
+    exploding.connect.side_effect = RuntimeError("no database")
 
-    assert warn_on_drift(_Exploding(), _metadata_with_two_tables()) == []
+    assert not warn_on_drift(exploding, _metadata_with_two_tables())

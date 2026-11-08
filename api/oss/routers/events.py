@@ -20,8 +20,8 @@ from collections import Counter
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
-from starlette.background import BackgroundTask
 from fastapi.routing import APIRouter
+from starlette.background import BackgroundTask
 
 from core.config import get_settings
 from core.events import subscribe

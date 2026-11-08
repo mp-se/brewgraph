@@ -169,16 +169,14 @@ describe('HomeView - Enhanced', () => {
       expect(wrapper.find('.text-h6').exists()).toBe(true)
     })
 
-    it('should render grid rows', () => {
+    it('lays every card out in one shared grid on a wide page', () => {
       const wrapper = createWrapper()
-      const rows = wrapper.findAll('.row')
-      expect(rows.length).toBeGreaterThan(0)
-    })
-
-    it('separates the latest readings row from the status cards', () => {
-      const wrapper = createWrapper()
-      expect(wrapper.find('.home-readings-section').exists()).toBe(true)
-      expect(wrapper.find('.home-readings-section > .row').exists()).toBe(true)
+      expect(wrapper.find('.app-page').exists()).toBe(true)
+      expect(wrapper.find('.app-page').classes()).not.toContain('app-page--form')
+      expect(wrapper.findAll('.home-grid')).toHaveLength(1)
+      expect(wrapper.find('.home-grid').text()).toContain('Nothing ready right now')
+      expect(wrapper.find('.home-grid').text()).toContain('devices in database')
+      expect(wrapper.find('.home-grid [class*="col-md"]').exists()).toBe(false)
     })
   })
 
@@ -1024,6 +1022,18 @@ describe('HomeView - Enhanced', () => {
       ]
       const wrapper = createWrapper()
       expect(wrapper.vm.readyItems.length).toBe(2)
+    })
+
+    it('renders one On tap row per ready item, as the dashboard lists them', () => {
+      piniaMocks.dashboardStore.readyBatches = [
+        { id: 'b1', name: 'Tap Lager', kind: 'batch', readyDate: '2026-06-01' }
+      ]
+      piniaMocks.dashboardStore.readyVessels = [
+        { id: 'v2', name: 'Empty Keg', kind: 'vessel', readyDate: '2026-06-05' }
+      ]
+      const wrapper = createWrapper()
+      const rows = wrapper.findAll('.app-list-group__item')
+      expect(rows.map((r) => r.find('.text-weight-bold').text())).toEqual(['Tap Lager', 'Empty Keg'])
     })
 
     it('should show only batches in readyItems when no ready vessels', () => {

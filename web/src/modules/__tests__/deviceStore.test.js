@@ -422,6 +422,21 @@ describe('useDeviceStore', () => {
       expect(updated.id).toBe(1)
     })
 
+    it('should not duplicate a device already in the list on create event', async () => {
+      const store = useDeviceStore()
+      store.devices = [{ id: 2, chipId: 'chip2' }]
+
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({ id: 2, chipId: 'chip2' })
+      })
+
+      await store.processEvent('create', 2)
+
+      expect(store.devices.length).toBe(1)
+    })
+
     it('should create new device on create event', async () => {
       const store = useDeviceStore()
       store.devices = [{ id: 1, chipId: 'chip1' }]

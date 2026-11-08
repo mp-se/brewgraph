@@ -20,22 +20,13 @@
     </div>
     <div class="col-md-12">
       <section class="batch-editor-actions__secondary" data-testid="batch-secondary-actions" aria-labelledby="batch-secondary-actions-title">
-        <h2 id="batch-secondary-actions-title" class="batch-editor-actions__title">Import, export and status</h2>
+        <h2 id="batch-secondary-actions-title" class="batch-editor-actions__title">Import and status</h2>
         <div class="app-button-row">
           <BatchBeerXmlImportFragment @imported="$emit('imported', $event)" />
           <BatchBrewfatherLinkFragment
             @linked="$emit('linked', $event)"
             @cleared="$emit('cleared')"
           />
-          <app-button
-            type="button"
-            variant="outline-secondary" class="app-width-2"
-            :disabled="disabled || isNew"
-            title="Download this batch as a BrewGraph JSON export"
-            @click="$emit('export')"
-          >
-            <q-icon name="data_object" /> Export
-          </app-button>
           <app-button
             v-if="!isNew && !isArchived"
             type="button"
@@ -101,7 +92,6 @@ withDefaults(defineProps<Props>(), {
 })
 
 defineEmits<{
-  export: []
   archive: []
   unarchive: []
   imported: [batch: unknown]
