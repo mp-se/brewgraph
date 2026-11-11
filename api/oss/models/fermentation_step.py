@@ -47,7 +47,10 @@ class FermentationStep(Base):
     temp = mapped_column(Float, nullable=False, default=0.0)
     days = mapped_column(Integer, nullable=False, default=0)
     date = mapped_column(Date, nullable=True, default=None)
-    control = mapped_column(String(10), nullable=True, default=None)
+    # What the setpoint regulates: "fridge" (chamber air) or "beer" (beer probe).
+    control = mapped_column(
+        String(10), nullable=False, default="fridge", server_default="fridge"
+    )
     trigger_type = mapped_column(String(20), nullable=False, default="day_offset")
     triggered_at = mapped_column(UtcDateTime(), nullable=True, default=None)
     deleted_at = mapped_column(UtcDateTime(), nullable=True, default=None)

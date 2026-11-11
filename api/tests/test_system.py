@@ -10,13 +10,19 @@
 """Tests for system endpoints."""
 import json
 import uuid
+import unittest.mock as mock
+
+import sqlalchemy.exc as sa_exc
 
 from core.config import get_settings
+import core.db as core_db
 from core.db import create_session
 from core.enums import IngestionSource
 from core.models.platform import IngestionLog
 from core.models.registry import resolve_model
+import main_oss
 from oss.schemas.device import DeviceCreate
+import oss.services as oss_services
 from oss.services.device import DeviceService
 from tests.conftest import truncate_database
 
@@ -37,6 +43,56 @@ def test_health(app_client):
     assert r.status_code == 200
     data = json.loads(r.text)
     assert data["status"] == "ok"
+    assert data["databaseOk"] is True
+    assert data["redisOk"] in (True, False, None)
+
+
+def test_health_reports_database_failure_with_200(app_client):
+    """A database that cannot answer is reported in the body, not as an HTTP error."""
+    broken = mock.MagicMock()
+    broken.list.side_effect = sa_exc.OperationalError(
+        "SELECT", {}, Exception("connection refused db:5432 secret")
+    )
+    main_oss.app.dependency_overrides[oss_services.get_settings_service] = lambda: broken
+    try:
+        r = app_client.get("/system/health")
+    finally:
+        main_oss.app.dependency_overrides.pop(oss_services.get_settings_service, None)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["status"] == "ok"
+    assert data["databaseOk"] is False
+    assert "secret" not in r.text and "5432" not in r.text
+
+
+def test_health_redis_not_configured_is_null(app_client):
+    """With no cache configured redisOk is null, not false."""
+    with mock.patch("oss.routers.system.cache.pool", None):
+        r = app_client.get("/system/health")
+    assert r.json()["redisOk"] is None
+
+
+def test_health_redis_failure_is_false(app_client):
+    """A configured cache that does not answer is reported as redisOk false."""
+    with mock.patch("oss.routers.system.cache.pool", object()), mock.patch(
+        "oss.routers.system.write_key", return_value=False
+    ):
+        r = app_client.get("/system/health")
+    assert r.status_code == 200
+    assert r.json()["redisOk"] is False
+
+
+def test_root_health_does_not_touch_the_database(root_client):
+    """GET /health stays pure liveness even when the database is down."""
+    session = mock.MagicMock()
+    main_oss.app.dependency_overrides[core_db.get_session] = lambda: session
+    try:
+        r = root_client.get("/health")
+    finally:
+        main_oss.app.dependency_overrides.pop(core_db.get_session, None)
+    assert not session.mock_calls
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
 
 
 def test_root_health(app_client):
@@ -53,7 +109,7 @@ def test_info(app_client):
     assert r.status_code == 200
     data = json.loads(r.text)
     assert "version" in data
-    assert data["version"] == "0.9.5"
+    assert data["version"] == "0.9.6"
     assert "databaseOk" in data
 
 

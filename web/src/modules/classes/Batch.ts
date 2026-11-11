@@ -9,6 +9,18 @@
  * See LICENSE for details.
  */
 
+/** What the batch's chamber controller is told right now; present only while control is active. */
+export interface ChamberStatus {
+  mode: 'B' | 'F' | 'R'
+  targetTemperature: number | null
+  tempUnits: string
+  reason: 'controlling' | 'no_chamber_controller' | 'not_accepting_ingest' | 'no_step_today'
+  stepId: string | null
+  stepNumber: number | null
+  stepCount: number
+  dayOfStep: number | null
+}
+
 interface BatchParams {
   id?: string
   name?: string
@@ -42,6 +54,7 @@ interface BatchParams {
   minPressureReading?: Record<string, unknown> | null
   fermentationChamber?: string | null
   chamberControlActive?: boolean
+  chamberStatus?: ChamberStatus | null
   fermentationSteps?: string
   yeast?: string
   yeastProductId?: string
@@ -83,6 +96,7 @@ export class Batch {
   private _minPressureReading: Record<string, unknown> | null
   private _fermentationChamber: string | null
   private _chamberControlActive: boolean
+  private _chamberStatus: ChamberStatus | null
   private _fermentationSteps: string
   private _yeast: string
   private _yeastProductId: string
@@ -123,6 +137,7 @@ export class Batch {
     minPressureReading = null,
     fermentationChamber = null,
     chamberControlActive = false,
+    chamberStatus = null,
     fermentationSteps = '',
     yeast = '',
     yeastProductId = '',
@@ -162,6 +177,7 @@ export class Batch {
     this._minPressureReading = minPressureReading ?? null
     this._fermentationChamber = fermentationChamber ?? null
     this._chamberControlActive = chamberControlActive ?? false
+    this._chamberStatus = chamberStatus ?? null
     this._fermentationSteps = fermentationSteps ?? ''
     this._yeast = yeast ?? ''
     this._yeastProductId = yeastProductId ?? ''
@@ -224,6 +240,7 @@ export class Batch {
       temperatureCount: (b.temperatureCount as number) ?? 0,
       fermentationChamber: (b.fermentationChamber as string | null) ?? null,
       chamberControlActive: (b.chamberControlActive as boolean) ?? false,
+      chamberStatus: (b.chamberStatus as ChamberStatus | null) ?? null,
       fermentationSteps: (b.fermentationSteps as string) ?? '',
       yeast: (b.yeast as string) ?? '',
       yeastProductId: (b.yeastProductId as string) ?? '',
@@ -375,6 +392,10 @@ export class Batch {
   get chamberControlActive() {
     return this._chamberControlActive
   }
+  /** The controller's current resolution; null while control is not active. */
+  get chamberStatus() {
+    return this._chamberStatus
+  }
   get fermentationSteps() {
     return this._fermentationSteps
   }
@@ -480,6 +501,9 @@ export class Batch {
   }
   set fermentationChamber(v: string | null) {
     this._fermentationChamber = v
+  }
+  set chamberStatus(v: ChamberStatus | null) {
+    this._chamberStatus = v
   }
   set fermentationSteps(v: string) {
     this._fermentationSteps = v

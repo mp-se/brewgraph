@@ -57,6 +57,30 @@ async def test_logs_reminder_for_step_with_no_device(app_client):
 
 
 @pytest.mark.asyncio
+async def test_skips_unassigned_step_when_batch_has_a_chamber_controller(app_client):
+    """A chamber controller linked to the batch follows an unassigned step by polling."""
+    truncate_database()
+    batch_id = _create_batch(app_client)
+    device = app_client.post(
+        "/devices",
+        json={"name": "Chamber", "deviceType": "chamber_controller", "chipId": "RM002",
+              "mdns": "", "description": "", "chipFamily": "ESP32", "url": "", "config": "",
+              "deviceColor": "white", "collectLogs": False},
+        headers=headers,
+    ).json()
+    app_client.patch(
+        f"/devices/{device['id']}", json={"batchId": batch_id, "batchRole": "chamber"},
+        headers=headers,
+    )
+    _create_step_no_device(app_client, batch_id)
+
+    with patch("oss.jobs.chamber_reminder.system_log_scheduler") as mock_log:
+        await task_chamber_step_reminder()
+
+    mock_log.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_skips_step_with_device_assigned(app_client):
     """A step with a device assigned is handled by chamber polling, not this job."""
     truncate_database()

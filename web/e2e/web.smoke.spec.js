@@ -577,10 +577,10 @@ test.describe('batch editor', () => {
       await openBatch(page, width)
       const primary = page.getByTestId('batch-primary-actions')
       const secondary = page.getByTestId('batch-secondary-actions')
-      await expect(secondary.getByText('Import, export and status')).toBeVisible()
+      await expect(secondary.getByText('Import and status')).toBeVisible()
       await expect(primary.getByRole('button', { name: /Save/ })).toBeVisible()
       await expect(primary.getByRole('button', { name: /Cancel/ })).toBeVisible()
-      for (const name of ['BeerXML', 'Brewfather', 'Export', 'Archive', 'Fermentation Control']) {
+      for (const name of ['BeerXML', 'Brewfather', 'Archive', 'Fermentation Control']) {
         await expect(secondary.getByRole('button', { name })).toBeVisible()
         await expect(secondary.getByRole('button', { name })).toHaveClass(/app-button--outline-secondary/)
       }

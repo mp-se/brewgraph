@@ -37,6 +37,34 @@ logger = logging.getLogger(__name__)
 # "skipped": nothing was sent on purpose (e.g. a per-device minimum interval) --
 # neither a success nor a failure, so the target's counters are left alone.
 DeliveryOutcome = Literal["delivered", "blocked", "failed", "skipped"]
+
+
+class FailedOutcome(str):
+    """A "failed" or "blocked" outcome that also carries the redacted failure
+    category (`failure_code`). It compares equal to the plain outcome string."""
+
+    failure_code: str | None = None
+
+    def __new__(cls, value: str, failure_code: str | None = None):
+        obj = super().__new__(cls, value)
+        obj.failure_code = failure_code
+        return obj
+
+
+def failure_code_of(outcome: str) -> str:
+    """The failure category to record for a non-delivered outcome."""
+    code = getattr(outcome, "failure_code", None)
+    if code:
+        return code
+    return "outbound_blocked" if outcome == "blocked" else "delivery_failed"
+
+
+def outcome_from_send(result) -> DeliveryOutcome:
+    """"delivered" for a successful send, else a "failed" outcome carrying the
+    send's failure category."""
+    if result:
+        return "delivered"
+    return FailedOutcome("failed", getattr(result, "failure_code", None))
 _AUTO_DISABLE_THRESHOLD = 3
 
 
@@ -195,13 +223,45 @@ def render_template(template: str, values: dict) -> str:
     return result
 
 
+class SendResult:
+    """Result of one HTTP send: truthy when the destination answered 2xx,
+    otherwise `failure_code` holds the redacted failure category."""
+
+    __slots__ = ("failure_code",)
+
+    def __init__(self, failure_code: str | None = None):
+        self.failure_code = failure_code
+
+    def __bool__(self) -> bool:
+        return self.failure_code is None
+
+
+def failure_code_for_status(status: int) -> str | None:
+    """None for a 2xx answer, else `http_<status>`."""
+    return None if 200 <= status < 300 else f"http_{status}"
+
+
+def failure_code_for_error(exc: Exception) -> str:
+    """Map a transport error to a stable category that never carries the
+    exception text (which can hold the URL)."""
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(exc, httpx.NetworkError):
+        return "connection_failed"
+    return "delivery_failed"
+
+
 async def http_post(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     url: str, payload, subject_id, label: str, *, raw: str = "", headers: dict | None = None
-) -> bool:
+) -> SendResult:
     """POST a rendered payload — JSON if `payload` is not None, else `raw` as
     plain text (a custom_forward template that didn't parse as JSON)."""
     try:
         pinned_url, pinned_headers, extensions = _pinned_request(url, headers)
+    except ValueError as exc:
+        logger.warning("%s subject=%s: %s", label, subject_id, exc)
+        return SendResult("outbound_blocked")
+    try:
         client = (
             get_pinned_https_client()
             if urlparse(pinned_url).scheme == "https"
@@ -218,22 +278,26 @@ async def http_post(  # pylint: disable=too-many-arguments,too-many-positional-a
                 pinned_url, headers=merged, content=raw, extensions=extensions
             )
         logger.info("%s subject=%s → HTTP %s", label, subject_id, resp.status_code)
-        return 200 <= resp.status_code < 300
-    except (httpx.ReadTimeout, httpx.ConnectError, httpx.ConnectTimeout) as exc:
-        logger.warning("%s subject=%s: %s", label, subject_id, exc)
+        return SendResult(failure_code_for_status(resp.status_code))
     except (httpx.RequestError, ValueError) as exc:
         logger.warning("%s subject=%s: %s", label, subject_id, exc)
-    return False
+        return SendResult(failure_code_for_error(exc))
 
 
-async def http_get(url: str, query: str, headers: dict, subject_id, label: str) -> bool:
+async def http_get(
+    url: str, query: str, headers: dict, subject_id, label: str
+) -> SendResult:
     """GET a custom_forward target, merging the rendered template as query params
     onto the destination URL (query may itself already carry params)."""
+    params = parse_qsl(query, keep_blank_values=True)
+    separator = "&" if "?" in url else "?"
+    full_url = f"{url}{separator}{urlencode(params)}" if params else url
     try:
-        params = parse_qsl(query, keep_blank_values=True)
-        separator = "&" if "?" in url else "?"
-        full_url = f"{url}{separator}{urlencode(params)}" if params else url
         pinned_url, pinned_headers, extensions = _pinned_request(full_url, headers)
+    except ValueError as exc:
+        logger.warning("%s subject=%s: %s", label, subject_id, exc)
+        return SendResult("outbound_blocked")
+    try:
         client = (
             get_pinned_https_client()
             if urlparse(pinned_url).scheme == "https"
@@ -241,12 +305,10 @@ async def http_get(url: str, query: str, headers: dict, subject_id, label: str) 
         )
         resp = await client.get(pinned_url, headers=pinned_headers, extensions=extensions)
         logger.info("%s subject=%s → HTTP %s", label, subject_id, resp.status_code)
-        return 200 <= resp.status_code < 300
-    except (httpx.ReadTimeout, httpx.ConnectError, httpx.ConnectTimeout) as exc:
-        logger.warning("%s subject=%s: %s", label, subject_id, exc)
+        return SendResult(failure_code_for_status(resp.status_code))
     except (httpx.RequestError, ValueError) as exc:
         logger.warning("%s subject=%s: %s", label, subject_id, exc)
-    return False
+        return SendResult(failure_code_for_error(exc))
 
 
 async def deliver_custom(
@@ -261,25 +323,27 @@ async def deliver_custom(
         assert_outbound_url_safe(url)
     except ValueError as exc:
         logger.warning("%s: blocked custom_forward URL for %s: %s", label, subject_id, exc)
-        return "blocked"  # Don't retry a blocked destination
+        return FailedOutcome("blocked", "outbound_blocked")  # Don't retry
     rendered = render_template(config.get("template") or "", values)
     headers = dict(config.get("headers") or {})
     method = config.get("method", "POST")
 
     if method == "GET":
-        get_ok = await http_get(url, rendered, headers, subject_id, label)
-        return "delivered" if get_ok else "failed"
+        return outcome_from_send(
+            await http_get(url, rendered, headers, subject_id, label)
+        )
 
     try:
         payload = json.loads(rendered)
     except (json.JSONDecodeError, ValueError):
         payload = None
-    ok = await http_post(url, payload, subject_id, label, raw=rendered, headers=headers)
-    return "delivered" if ok else "failed"
+    return outcome_from_send(
+        await http_post(url, payload, subject_id, label, raw=rendered, headers=headers)
+    )
 
 
 async def apply_delivery_outcome(
-    integration, outcome: DeliveryOutcome, on_disable=None,
+    integration, outcome: DeliveryOutcome, on_disable=None, session=None,
 ) -> None:
     """Update integration.consecutive_failures per one delivery outcome, auto-disabling
     the target once it reaches _AUTO_DISABLE_THRESHOLD consecutive failures: a target
@@ -293,18 +357,23 @@ async def apply_delivery_outcome(
     real-time update, both of which need to await I/O); this module itself passes
     nothing. Does not commit -- the caller commits once after applying every target's
     outcome for one queue item, so all per-target updates for that item land in a
-    single transaction."""
+    single transaction. When `session` is given, the row is re-read under a row
+    lock first: the outbound request can take seconds, and a user's enable/disable
+    or counter reset made meanwhile must win over this outcome. A row that is no
+    longer enabled is never auto-disabled (its disabled_reason stays the user's)."""
     if outcome == "skipped":
         return
+    if session is not None:
+        session.refresh(integration, with_for_update=True)
     if outcome == "delivered":
         integration.consecutive_failures = 0
         integration.last_success_at = datetime.now(UTC)
         integration.last_failure_code = None
         return
     integration.last_failure_at = datetime.now(UTC)
-    integration.last_failure_code = (
-        "outbound_blocked" if outcome == "blocked" else "delivery_failed"
-    )
+    integration.last_failure_code = failure_code_of(outcome)
+    if session is not None and not integration.enabled:
+        return
     integration.consecutive_failures = (integration.consecutive_failures or 0) + 1
     if integration.consecutive_failures >= _AUTO_DISABLE_THRESHOLD:
         integration.enabled = False
@@ -312,7 +381,8 @@ async def apply_delivery_outcome(
         integration.consecutive_failures = 0
         system_log_scheduler(
             f"integration {integration.name!r} ({integration.id}) auto-disabled after "
-            f"{_AUTO_DISABLE_THRESHOLD} consecutive delivery failures",
+            f"{_AUTO_DISABLE_THRESHOLD} consecutive delivery failures "
+            f"(last failure: {integration.last_failure_code})",
             level=LogLevel.WARNING,
         )
         if on_disable is not None:
@@ -349,13 +419,13 @@ async def deliver_built_in(
         logger.warning(
             "%s: blocked %s URL for device %s: %s", label, integration.type, subject_id, exc,
         )
-        return "blocked"  # Don't retry a blocked destination
+        return FailedOutcome("blocked", "outbound_blocked")  # Don't retry
     last_key = f"{_BREWFATHER_LAST_PREFIX}{integration.id}:{subject_id}"
     if once_per_interval and not set_key_if_absent(
         last_key, "1", ttl=BREWFATHER_FORWARD_MIN_INTERVAL_SECONDS
     ):
         return "skipped"
-    ok = await http_post(url, payload, subject_id, integration.type)
-    if not ok and once_per_interval:
+    result = await http_post(url, payload, subject_id, integration.type)
+    if not result and once_per_interval:
         delete_key(last_key)
-    return "delivered" if ok else "failed"
+    return outcome_from_send(result)

@@ -9,11 +9,11 @@
 
 """Manual chamber-control notification fallback.
 
-Not every fermentation step, and not every batch under active chamber control, has
-a ChamberController device to poll — Brewfather-imported steps commonly have no
-device_id, and many brewers control temperature manually. This job surfaces the
-current step's target temperature via system_log for those cases, since there is
-no device polling to carry the setpoint. This app has no dedicated notification/inbox
+Not every batch under active chamber control has a chamber controller to poll — many
+brewers control temperature manually. A step with no device_id is controlled by the
+batch's chamber controller when one is linked; this job covers the batches with none,
+surfacing the current step's target temperature via system_log, since there is no
+device polling to carry the setpoint. This app has no dedicated notification/inbox
 model — system_log (surfaced in the System Logs view) is the existing mechanism
 used for every other scheduler-driven alert in this codebase (see
 task_check_database).
@@ -26,6 +26,7 @@ from sqlalchemy import select
 from core.db import create_session
 from core.log import LogLevel, system_log_scheduler
 from core.models.registry import resolve_model
+from oss.services.chamber_status import chamber_today, is_chamber_controller_of
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ async def task_chamber_step_reminder() -> None:
     db = create_session()
     reminders = 0
     try:
-        today = date.today()
+        today = chamber_today()
         batches = db.scalars(
             select(Batch).where(Batch.chamber_control_active)
         ).all()
@@ -71,6 +72,9 @@ async def task_chamber_step_reminder() -> None:
             ).all()
             step = _current_step(steps, today)
             if step is None or step.device_id is not None:
+                continue
+            if any(d.deleted_at is None and is_chamber_controller_of(d, batch)
+                   for d in batch.devices):
                 continue
             system_log_scheduler(
                 f"Batch '{batch.name}': set fermentation chamber to {step.temp}°C "

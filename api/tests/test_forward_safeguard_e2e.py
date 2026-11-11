@@ -25,6 +25,7 @@ import pytest
 
 from core.db import create_session
 from core.models.registry import resolve_model
+from oss.jobs._forward_common import apply_delivery_outcome
 from oss.jobs.gravity_forward import task_drain_gravity_forward_queue
 from tests.conftest import truncate_database
 
@@ -150,3 +151,78 @@ async def test_delivered_outcome_resets_a_nonzero_counter_against_real_session()
         assert row.enabled is True
     finally:
         fresh.remove()
+
+
+def _seed_integration(**fields):
+    truncate_database()
+    seed = create_session()
+    try:
+        integration = Integration(
+            name="Race Target", measurement="gravity", type="custom_forward",
+            enabled=True,
+            config={"url": "http://8.8.8.8/hook", "method": "POST",
+                    "template": "g=${gravity}", "headers": {}},
+            **fields,
+        )
+        seed().add(integration)
+        seed().commit()
+        return integration.id
+    finally:
+        seed.remove()
+
+
+def _edit_row(integration_id, **changes):
+    # create_session() is a cached scoped session; the editor must be a second,
+    # independent session, like a request handler running beside the job.
+    with create_session().session_factory() as editor:
+        row = editor.get(Integration, integration_id)
+        for key, value in changes.items():
+            setattr(row, key, value)
+        editor.commit()
+
+
+def _reload(integration_id):
+    with create_session().session_factory() as reader:
+        return reader.get(Integration, integration_id)
+
+
+@pytest.mark.asyncio
+async def test_reset_during_delivery_is_not_overwritten_by_stale_outcome():
+    """A counter reset committed after the job loaded the row (while the HTTP
+    post was in flight) wins: one failure afterwards is failure 1, not a disable."""
+    integration_id = _seed_integration(consecutive_failures=2)
+    with create_session().session_factory() as worker:
+        loaded = worker.get(Integration, integration_id)
+        assert loaded.consecutive_failures == 2
+        _edit_row(integration_id, consecutive_failures=0)
+        with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
+            await apply_delivery_outcome(loaded, "failed", None, worker)
+        worker.commit()
+
+    mock_log.assert_not_called()
+    row = _reload(integration_id)
+    assert row.enabled is True
+    assert row.consecutive_failures == 1
+    assert row.last_failure_code == "delivery_failed"
+    assert row.last_failure_at is not None
+
+
+@pytest.mark.asyncio
+async def test_manual_disable_during_delivery_keeps_its_reason():
+    """A user's disable made during the HTTP post is not turned into an
+    auto-disable, and on_disable does not fire."""
+    integration_id = _seed_integration(consecutive_failures=2)
+    on_disable = AsyncMock()
+    with create_session().session_factory() as worker:
+        loaded = worker.get(Integration, integration_id)
+        _edit_row(integration_id, enabled=False, disabled_reason="manual",
+                  consecutive_failures=0)
+        with patch("oss.jobs._forward_common.system_log_scheduler"):
+            await apply_delivery_outcome(loaded, "failed", on_disable, worker)
+        worker.commit()
+
+    on_disable.assert_not_called()
+    row = _reload(integration_id)
+    assert row.enabled is False
+    assert row.disabled_reason == "manual"
+    assert row.consecutive_failures == 0

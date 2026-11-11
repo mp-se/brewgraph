@@ -282,6 +282,8 @@ def test_type_measurement_pairing(app_client, type_, measurement, valid):
     custom_forward takes all four; any other pairing is a 422 naming the allowed measurements."""
     test_init()
     body = CUSTOM_TARGET if type_ == "custom_forward" else BREWFATHER_TARGET
+    if type_ == "ispindel_forward":
+        body = {**body, "config": {"url": "https://log.brewfather.net/ispindel?id=abc123"}}
     r = app_client.post(
         "/integrations", json={**body, "type": type_, "measurement": measurement},
         headers=headers,

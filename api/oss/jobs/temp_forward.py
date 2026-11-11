@@ -297,6 +297,6 @@ async def _forward(db, device, reading, targets: list, *, on_disable=None) -> bo
                 integration.config, values, device.id, "temp_forward custom_forward"
             )
         outcomes.append(outcome)
-        await apply_delivery_outcome(integration, outcome, on_disable)
+        await apply_delivery_outcome(integration, outcome, on_disable, db())
     db().commit()
     return all(o != "failed" for o in outcomes)

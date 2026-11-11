@@ -10,11 +10,15 @@
 """FermentationStep Pydantic schemas."""
 import datetime
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from oss.schemas._camel import to_camel
+
+
+# What a step's setpoint regulates: the chamber air or the beer probe.
+StepControl = Literal["fridge", "beer"]
 
 
 class FermentationStepBase(BaseModel):
@@ -32,7 +36,7 @@ class FermentationStepBase(BaseModel):
     temp: float = Field(default=0.0)
     days: int = Field(default=0)
     date: Optional[datetime.date] = None
-    control: str = Field(default="", max_length=10)
+    control: StepControl = "fridge"
     trigger_type: str = Field(default="day_offset", max_length=20)
     triggered_at: Optional[datetime.datetime] = None
 
@@ -55,7 +59,6 @@ class FermentationStepUpdate(FermentationStepBase):
     temp: Optional[float] = None
     days: Optional[int] = None
     date: Optional[datetime.date] = None
-    control: Optional[str] = Field(default=None, max_length=10)
     trigger_type: Optional[str] = Field(default=None, max_length=20)
     triggered_at: Optional[datetime.datetime] = None
     device_id: Optional[uuid.UUID] = None

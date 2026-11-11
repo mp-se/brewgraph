@@ -3,6 +3,8 @@
 
 # pylint: disable=attribute-defined-outside-init
 """Tests for core/cache.py — covers both pool=None fast-paths and Redis operation paths."""
+import socket
+import time
 from unittest.mock import MagicMock, patch
 
 import redis
@@ -226,3 +228,38 @@ class TestCacheEnabled:
         with _mock_redis(cache_mod.pool) as mock_cls:
             mock_cls.return_value.set.side_effect = redis.exceptions.ConnectionError("down")
             assert cache_mod.set_key_if_absent("ingest_throttle_dev", "1", 60) is True
+
+
+# ---------------------------------------------------------------------------
+# Socket timeouts
+# ---------------------------------------------------------------------------
+
+class TestSocketTimeouts:
+    """A Redis that stops answering must fail the call within the configured bound."""
+
+    def test_pool_carries_configured_timeouts(self):
+        """The pool's connection kwargs include both socket timeouts from settings."""
+        settings = cache_mod.get_settings()
+        kwargs = cache_mod.build_pool().connection_kwargs
+        assert kwargs["socket_connect_timeout"] == settings.redis_socket_connect_timeout == 2
+        assert kwargs["socket_timeout"] == settings.redis_socket_timeout == 5
+
+    def test_silent_server_times_out_and_is_handled(self):
+        """A server that accepts but never replies yields the fail-open result, not a hang."""
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        try:
+            hanging = cache_mod.build_pool()
+            hanging.connection_kwargs.update(
+                host="127.0.0.1", port=server.getsockname()[1], socket_timeout=1
+            )
+            with patch.object(cache_mod, "pool", hanging):
+                started = time.monotonic()
+                assert cache_mod.read_key("k") is None
+                assert cache_mod.write_key("k", "v", 60) is False
+                assert cache_mod.acquire_lock("lock:k", 60) is True
+                assert cache_mod.increment_key("ingest:k", 60) == 1
+            assert time.monotonic() - started < 10
+        finally:
+            server.close()

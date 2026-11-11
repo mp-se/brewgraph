@@ -278,13 +278,9 @@ class ChamberIngestRequest(_IngestBase):
     # ingest contracts and any future battery-powered controller.
     battery: OptionalIngestFloat = None
     battery_percent: OptionalIngestFloat = None
-    # Both optional and independent of each other; a poll with neither keeps
-    # working exactly as before (server date drives step-window matching).
-    # local_timestamp: naive ISO 8601, e.g. "2026-08-26T14:32:00" — the
-    # device's own wall-clock reading, with no UTC offset attached.
-    # timezone: IANA identifier, e.g. "America/Chicago" — used only to
-    # validate that local_timestamp is a real local date; an invalid/unknown
-    # identifier falls back to server-date behavior rather than erroring.
+    # Accepted and ignored, like current_mode: the step is chosen for the server's
+    # chamber date, the same date the batch response uses, so what a controller reports
+    # about its own clock never changes the answer and never causes a rejection.
     local_timestamp: Optional[str] = None
     timezone: Optional[str] = None
 

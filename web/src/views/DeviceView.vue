@@ -66,6 +66,9 @@
               placeholder="http://device.local"
             >
             </AppTextInput>
+            <div v-if="urlError" class="app-field-help text-negative" data-testid="device-url-error">
+              {{ urlError }}
+            </div>
           </div>
 
           <div class="col-md-2" v-show="device.canCollectLogs">
@@ -159,7 +162,7 @@
             <app-button
               type="submit"
               variant="primary" class="app-width-2"
-              :disabled="global.disabled || isSaving || !deviceChanged() || !device.name"
+              :disabled="global.disabled || isSaving || !deviceChanged() || !device.name || !!urlError"
               :aria-busy="isSaving"
             >
               <span
@@ -206,7 +209,7 @@
               type="button"
               variant="outline-secondary" class="app-width-2"
               @click="fetchConfigFromDevice()"
-              :disabled="global.disabled || device.url == ''"
+              :disabled="global.disabled || device.url == '' || !!urlError"
             >
               <q-icon name="download" /> Fetch config
             </app-button>
@@ -290,6 +293,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { config, global, deviceStore, vesselStore } from '@/modules/pinia'
 import { storeToRefs } from 'pinia'
 import { validateCurrentForm } from '@/modules/utils'
+import { urlError as urlRuleError } from '@brewgraph/core'
 import {
   Device,
   deviceTypeOptions,
@@ -437,6 +441,31 @@ function fillFormulaFromFetchedConfig() {
   if (fill.problems.length) global.messageError = 'Device configuration: ' + fill.problems.join('; ')
 }
 
+const DEVICE_URL_MAX_LENGTH = 80
+
+// The same rule the API applies to `url`, checked on what is sent (validateUrl adds the
+// trailing slash). The server's own message stays next to the field until the URL is edited.
+const serverUrlError = ref('')
+watch(
+  () => device.value?.url,
+  () => {
+    serverUrlError.value = ''
+  }
+)
+
+const urlError = computed(() => {
+  const url = device.value?.url ?? ''
+  if (!url) return ''
+  const sent = url.endsWith('/') || url.length < 7 ? url : url + '/'
+  return (
+    urlRuleError(sent, { field: 'url', maxLength: DEVICE_URL_MAX_LENGTH }) ?? serverUrlError.value
+  )
+})
+
+function keepServerUrlError() {
+  if (global.messageError.startsWith('url ')) serverUrlError.value = global.messageError
+}
+
 function validateUrl() {
   device.value.url =
     device.value.url.endsWith('/') || device.value.url.length < 7
@@ -455,6 +484,7 @@ const save = async () => {
   try {
     if (isNew()) {
       const result = await deviceStore.addDevice(device.value)
+      if (!result) keepServerUrlError()
       logDebug('DeviceView.addDevice()', 'Add device', result)
       if (result) {
         device.value = result
@@ -471,6 +501,7 @@ const save = async () => {
       }
     } else {
       const saved = await deviceStore.updateDevice(device.value)
+      if (!saved) keepServerUrlError()
       logDebug('DeviceView.saveDevice()', 'Update device', saved)
       if (saved) {
         // The API can normalise persisted fields. Adopt its response as both the
@@ -532,6 +563,7 @@ defineExpose({
   validateChipId,
   fetchConfigFromDevice,
   validateUrl,
+  urlError,
   deviceChanged,
   isNew,
   isSaving,

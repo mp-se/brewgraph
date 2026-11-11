@@ -12,6 +12,7 @@ import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, Optional
+from urllib.parse import parse_qs, urlparse
 
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
@@ -19,27 +20,58 @@ from starlette.exceptions import HTTPException
 from core.cache import increment_key
 from core.enums import IntegrationType
 from core.models.registry import resolve_model
-from core.utils import assert_outbound_url_safe
+from core.utils import assert_outbound_url_safe, validate_http_url
 from oss.schemas.integration import (IntegrationCreate, IntegrationUpdate,
                                      unsupported_measurement)
 from oss.services.base import BaseService
 from oss.jobs import gravity_forward, pour_forward, pressure_forward, temp_forward
-from oss.jobs._forward_common import deliver_custom, http_post
+from oss.jobs._forward_common import (
+    FailedOutcome, deliver_custom, failure_code_of, http_post, outcome_from_send,
+)
 
 Integration = resolve_model("Integration")
 
 
+_URL_MAX_LENGTH = 2048
+_BREWFATHER_HOST = "log.brewfather.net"
+# The path each built-in type posts to on Brewfather's log endpoint.
+_BREWFATHER_PATHS = {
+    IntegrationType.ISPINDEL_FORWARD.value: "/ispindel",
+    IntegrationType.BREWFATHER_FORWARD.value: "/stream",
+}
+
+
+def brewfather_url_problem(integration_type: str, url: str) -> Optional[str]:
+    """The 422 message when a built-in type points at Brewfather's log host with the wrong
+    path or without an id, else None. `custom_forward` is not path-checked."""
+    expected = _BREWFATHER_PATHS.get(integration_type)
+    parsed = urlparse(url)
+    if expected is None or (parsed.hostname or "").lower() != _BREWFATHER_HOST:
+        return None
+    has_id = any(parse_qs(parsed.query).get("id", []))
+    if parsed.path == expected and has_id:
+        return None
+    return (
+        f"config.url for type={integration_type} on {_BREWFATHER_HOST} must be "
+        f"http://{_BREWFATHER_HOST}{expected}?id=<id>"
+    )
+
+
 def _assert_config_valid(integration_type: str, measurement: str, config: dict) -> None:
-    """Reject a loopback/link-local destination URL, translating into a 422.
+    """Reject a malformed or unsafe destination URL, translating into a 422.
 
     Kept as a module function rather than inline in create()/update(): both call
     sites need the identical check, and it must run after IntegrationUpdate's
     partial config is merged onto the existing row's type, not before.
     """
     try:
+        validate_http_url(config["url"], field="config.url", max_length=_URL_MAX_LENGTH)
         assert_outbound_url_safe(config["url"])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    problem = brewfather_url_problem(integration_type, config["url"])
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
     is_custom = integration_type == IntegrationType.CUSTOM_FORWARD.value
     has_template = bool(config.get("template"))
     if is_custom and not has_template:
@@ -109,21 +141,18 @@ class IntegrationService(BaseService[Integration, IntegrationCreate, Integration
                 payload = _dummy_built_in_payload(
                     integration.type, integration.measurement, integration.name
                 )
-                ok = await http_post(
+                outcome = outcome_from_send(await http_post(
                     integration.config["url"], payload, uuid.UUID(int=0), "integration test"
-                )
-                outcome = "delivered" if ok else "failed"
+                ))
         except ValueError:
-            outcome = "blocked"
+            outcome = FailedOutcome("blocked", "outbound_blocked")
         now = datetime.now(UTC)
         if outcome == "delivered":
             integration.last_success_at = now
             integration.last_failure_code = None
         else:
             integration.last_failure_at = now
-            integration.last_failure_code = (
-                "outbound_blocked" if outcome == "blocked" else "delivery_failed"
-            )
+            integration.last_failure_code = failure_code_of(outcome)
         self.commit()
         return {"outcome": outcome}
 

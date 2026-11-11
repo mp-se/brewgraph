@@ -24,6 +24,10 @@ logger.info(
 
 pool = None
 
+# A Redis that is down raises ConnectionError; one that is up but silent raises
+# TimeoutError once the pool's socket timeout elapses. Both mean "unavailable".
+_REDIS_UNAVAILABLE = (redis.exceptions.ConnectionError, redis.exceptions.TimeoutError)
+
 # Redis is the shared fast path. This bounded process-local fallback preserves
 # abuse controls during a Redis outage instead of silently treating every
 # counter as zero. It deliberately does not claim cross-replica coordination.
@@ -42,13 +46,22 @@ _FALLBACK_PREFIXES = (
     "public_display:rate:",
 )
 
-if get_settings().cache_enabled:
-    pool = redis.ConnectionPool(
-        host=get_settings().redis_host,
+
+def build_pool() -> redis.ConnectionPool:
+    """Create the shared pool; its socket timeouts bound every Redis call."""
+    settings = get_settings()
+    return redis.ConnectionPool(
+        host=settings.redis_host,
         port=6379,
         db=0,
-        password=get_settings().redis_password.get_secret_value() or None,
+        password=settings.redis_password.get_secret_value() or None,
+        socket_connect_timeout=settings.redis_socket_connect_timeout,
+        socket_timeout=settings.redis_socket_timeout,
     )
+
+
+if get_settings().cache_enabled:
+    pool = build_pool()
 
 
 def _fallback_key(key: str | bytes) -> str:
@@ -138,7 +151,7 @@ def delete_key(key: str | bytes) -> None:
     try:
         r = redis.Redis(connection_pool=pool)
         r.delete(key)
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
         _fallback_delete(key)
 
@@ -157,7 +170,7 @@ def find_key(key: str, *, limit: int = 500) -> list[bytes]:
             if len(keys) >= limit:
                 break
         return keys
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
     return []
 
@@ -172,7 +185,7 @@ def write_key(key: str, value: str, ttl: int) -> bool:
         r = redis.Redis(connection_pool=pool)
         r.set(name=key, value=str(value), ex=ttl)
         return True
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
     return False
 
@@ -184,7 +197,7 @@ def set_key_if_absent(key: str, value: str, ttl: int) -> bool:
     try:
         r = redis.Redis(connection_pool=pool)
         return bool(r.set(name=key, value=str(value), nx=True, ex=ttl))
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
     return _fallback_set(key, value, ttl, nx=True) if _uses_local_fallback(key) else True
 
@@ -198,7 +211,7 @@ def read_key(key: str | bytes) -> bytes | None:
     try:
         r = redis.Redis(connection_pool=pool)
         return r.get(name=key)
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
 
     return None
@@ -220,7 +233,7 @@ def key_ttl(key: str | bytes) -> int | None:
         remaining = r.ttl(name=key)
         # redis-py: -2 = no such key, -1 = key exists with no expiry.
         return int(remaining) if remaining is not None and remaining >= 0 else None
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
     return _fallback_ttl(key) if _uses_local_fallback(key) else None
 
@@ -237,7 +250,7 @@ def increment_key(key: str, ttl: int) -> int:
         if count == 1:
             r.expire(key, ttl)
         return count
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
     return _fallback_increment(key, ttl) if _uses_local_fallback(key) else 0
 
@@ -265,7 +278,7 @@ def acquire_lock(key: str, ttl: int) -> bool:
     try:
         r = redis.Redis(connection_pool=pool)
         return bool(r.set(name=key, value=str(time.time()), nx=True, ex=ttl))
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
     return True
 
@@ -279,7 +292,7 @@ def exist_key(key: str | bytes) -> bool:
     try:
         r = redis.Redis(connection_pool=pool)
         return r.exists(key)
-    except redis.exceptions.ConnectionError as e:
+    except _REDIS_UNAVAILABLE as e:
         logger.error("Failed to connect with redis %s.", e)
 
     return _fallback_get(key) is not None if _uses_local_fallback(key) else False

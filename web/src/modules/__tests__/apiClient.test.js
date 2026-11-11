@@ -164,3 +164,98 @@ describe('apiClient', () => {
     expect(init.signal).toBeUndefined()
   })
 })
+
+describe('apiClient failure record', () => {
+  const failing = (status, body, headers = {}) => {
+    const res = respond({
+      ok: false,
+      status,
+      json: body === undefined ? () => Promise.reject(new SyntaxError('not json')) : async () => body,
+      headers: { get: (name) => headers[name] ?? null }
+    })
+    res.clone = () => res
+    return res
+  }
+
+  beforeEach(() => {
+    g.lastFailure = null
+    g.messageError = ''
+  })
+
+  it.each([
+    ['apiJson', (p) => apiJson('GET', p)],
+    ['apiOk', (p) => apiOk('GET', p)],
+    ['apiFetch', (p) => apiFetch('GET', p)]
+  ])('%s records an http failure with status, code and request id', async (_name, call) => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(
+        failing(500, { error: 'internal_error', message: 'Internal server error', requestId: 'rid-1' })
+      )
+    await call('batches')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(g.lastFailure).toMatchObject({
+      kind: 'http',
+      method: 'GET',
+      path: 'batches',
+      url: 'http://host/api/batches',
+      status: 500,
+      code: 'internal_error',
+      requestId: 'rid-1',
+      nonJson: false
+    })
+  })
+
+  it('takes the request id from X-Request-ID and flags a non-JSON body', async () => {
+    global.fetch = vi.fn().mockResolvedValue(failing(502, undefined, { 'X-Request-ID': 'hdr-1' }))
+    await apiJson('GET', 'batches')
+    expect(g.lastFailure).toMatchObject({ status: 502, requestId: 'hdr-1', nonJson: true })
+  })
+
+  it('records the Retry-After wait of a 429', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(failing(429, { message: 'slow down' }, { 'Retry-After': '30' }))
+    await apiOk('GET', 'batches')
+    expect(g.lastFailure).toMatchObject({ status: 429, retryAfter: 30 })
+  })
+
+  it('records a network failure and tells a timeout from other errors', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    await apiJson('POST', 'batches', {})
+    expect(g.lastFailure).toMatchObject({
+      kind: 'network',
+      method: 'POST',
+      path: 'batches',
+      timeout: false
+    })
+
+    global.fetch = vi.fn().mockRejectedValue(new DOMException('timed out', 'TimeoutError'))
+    await expect(apiFetch('GET', 'config')).rejects.toThrow()
+    expect(g.lastFailure).toMatchObject({ kind: 'network', path: 'config', timeout: true })
+  })
+
+  it('leaves the record alone for a probe that opts out', async () => {
+    global.fetch = vi.fn().mockResolvedValue(failing(503, { message: 'down' }))
+    await apiFetch('GET', 'http://host/health', undefined, { baseURL: '', recordFailure: false, cache: 'no-store' })
+    global.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    await expect(
+      apiFetch('GET', 'http://host/health', undefined, { baseURL: '', recordFailure: false })
+    ).rejects.toThrow()
+    expect(g.lastFailure).toBeNull()
+  })
+
+  it('does not record a request the caller cancelled', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new DOMException('aborted', 'AbortError'))
+    await expect(apiFetch('GET', 'events')).rejects.toThrow()
+    expect(g.lastFailure).toBeNull()
+  })
+
+  it('records a success status with a body that is not JSON', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(respond({ json: () => Promise.reject(new SyntaxError('Unexpected token <')) }))
+    expect(await apiJson('GET', 'batches')).toBeNull()
+    expect(g.lastFailure).toMatchObject({ kind: 'http', status: 200, nonJson: true })
+  })
+})

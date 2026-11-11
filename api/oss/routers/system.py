@@ -17,6 +17,7 @@ from fastapi.routing import APIRouter
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from core import cache
 from core.cache import find_key, read_key, write_key
 from core.config import get_settings
 from core.db import get_session
@@ -121,10 +122,27 @@ async def purge_deleted() -> dict:
 
 
 @public_router.get("/health")
-async def health() -> dict:
-    """Quick liveness check."""
+async def health(
+    settings_svc: TenantSettingsService = Depends(get_settings_service),
+) -> dict:
+    """Report whether the API's backing services answer.
+
+    Always HTTP 200: the body carries the state, so a client can tell "the API is
+    down" (no answer) from "the API is up but cannot use its database". `redisOk`
+    is null when no cache is configured. Failures are logged, never returned.
+    """
     logger.info("Endpoint GET /system/health")
-    return {"status": "ok"}
+
+    database_ok = True
+    try:
+        settings_svc.list()
+    except SQLAlchemyError as exc:
+        logger.error("Health check: database unavailable: %s", exc)
+        database_ok = False
+
+    redis_ok = None if cache.pool is None else write_key("health_probe", "1", 10)
+
+    return {"status": "ok", "databaseOk": database_ok, "redisOk": redis_ok}
 
 
 @router.get("/info", dependencies=[Depends(api_key_auth)])

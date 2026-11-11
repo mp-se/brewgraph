@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   fermentationStepsPayload,
-  hasActiveFermentationStepAt,
   parseFermentationStepsForEditor,
   serializeFermentationSteps
 } from '@brewgraph/core'
@@ -22,10 +21,5 @@ describe('shared fermentation steps', () => {
     expect(fermentationStepsPayload('batch-1', steps, { usesFahrenheit: true })[0]).toMatchObject({
       batchId: 'batch-1', order: 0, temp: 20, date: null, control: 'fridge'
     })
-  })
-
-  it('evaluates date windows deterministically', () => {
-    expect(hasActiveFermentationStepAt([{ date: '2026-01-10', days: 3 }], new Date('2026-01-12T12:00:00'))).toBe(true)
-    expect(hasActiveFermentationStepAt([{ date: '2026-01-10', days: 3 }], new Date('2026-01-13T12:00:00'))).toBe(false)
   })
 })

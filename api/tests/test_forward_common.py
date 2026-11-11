@@ -136,24 +136,26 @@ class TestHttpPost:
     @pytest.mark.asyncio
     async def test_success_returns_true(self):
         with patch("oss.jobs._forward_common.get_http_client", return_value=_client_mock(200)):
-            assert await http_post("http://192.168.1.5/", {"a": 1}, "subj1", "label") is True
+            result = await http_post("http://192.168.1.5/", {"a": 1}, "subj1", "label")
+            assert result and result.failure_code is None
 
     @pytest.mark.asyncio
     async def test_non_200_returns_false(self):
         with patch("oss.jobs._forward_common.get_http_client", return_value=_client_mock(500)):
-            assert await http_post("http://192.168.1.5/", {"a": 1}, "subj1", "label") is False
+            result = await http_post("http://192.168.1.5/", {"a": 1}, "subj1", "label")
+            assert not result and result.failure_code == "http_500"
 
     @pytest.mark.asyncio
     async def test_read_timeout_returns_false(self):
         client = _client_mock(side_effect=httpx.ReadTimeout(""))
         with patch("oss.jobs._forward_common.get_http_client", return_value=client):
-            assert await http_post("http://192.168.1.5/", {}, "subj1", "label") is False
+            assert not await http_post("http://192.168.1.5/", {}, "subj1", "label")
 
     @pytest.mark.asyncio
     async def test_connect_error_returns_false(self):
         client = _client_mock(side_effect=httpx.ConnectError(""))
         with patch("oss.jobs._forward_common.get_http_client", return_value=client):
-            assert await http_post("http://192.168.1.5/", {}, "subj1", "label") is False
+            assert not await http_post("http://192.168.1.5/", {}, "subj1", "label")
 
     @pytest.mark.asyncio
     async def test_none_payload_sends_raw_text(self):
@@ -161,7 +163,7 @@ class TestHttpPost:
         client = _client_mock(200)
         with patch("oss.jobs._forward_common.get_http_client", return_value=client):
             ok = await http_post("http://192.168.1.5/", None, "subj1", "label", raw="plain text")
-        assert ok is True
+        assert ok
         _, kwargs = client.post.call_args
         assert kwargs["content"] == "plain text"
 
@@ -187,7 +189,7 @@ class TestHttpGet:
              )):
             ok = await http_get("https://api.thingspeak.com/update", "api_key=X&field1=1.05",
                                 {}, "subj1", "label")
-        assert ok is True
+        assert ok
         called_url = client.get.call_args[0][0]
         assert called_url == "https://203.0.113.1/update"
         assert client.get.call_args.kwargs["headers"]["Host"] == "api.thingspeak.com"
@@ -208,7 +210,7 @@ class TestHttpGet:
     async def test_read_timeout_returns_false(self):
         client = _client_mock(side_effect=httpx.ReadTimeout(""))
         with patch("oss.jobs._forward_common.get_http_client", return_value=client):
-            assert await http_get("http://192.168.1.5/", "a=1", {}, "subj1", "label") is False
+            assert not await http_get("http://192.168.1.5/", "a=1", {}, "subj1", "label")
 
 
 # ---------------------------------------------------------------------------
@@ -465,3 +467,91 @@ class TestWorkerLifecycle:
         assert target.enabled is False
         assert target.consecutive_failures == 0
         mock_log.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# Failure categories
+# ---------------------------------------------------------------------------
+
+_FAILURE_CASES = [
+    pytest.param(404, None, "http_404", id="http-404"),
+    pytest.param(500, None, "http_500", id="http-500"),
+    pytest.param(None, httpx.ReadTimeout("t"), "timeout", id="read-timeout"),
+    pytest.param(None, httpx.ConnectTimeout("t"), "timeout", id="connect-timeout"),
+    pytest.param(None, httpx.PoolTimeout("t"), "timeout", id="pool-timeout"),
+    pytest.param(None, httpx.ConnectError("c"), "connection_failed", id="connect-error"),
+    pytest.param(None, httpx.RequestError("r"), "delivery_failed", id="request-error"),
+]
+
+
+def _failing_client(status, error):
+    return _client_mock(status_code=status or 200, side_effect=error)
+
+
+class TestFailureCategories:
+    """A failed delivery records why, as a category that never carries the
+    response body, headers, URL or query values."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status,error,code", _FAILURE_CASES)
+    async def test_post_and_get_report_category(self, status, error, code):
+        client = _failing_client(status, error)
+        with patch("oss.jobs._forward_common.get_http_client", return_value=client):
+            posted = await http_post("http://192.168.1.5/", {"a": 1}, "s", "label")
+            fetched = await http_get("http://192.168.1.5/", "a=1", {}, "s", "label")
+        assert posted.failure_code == code
+        assert fetched.failure_code == code
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("method", ["POST", "GET"])
+    @pytest.mark.parametrize("status,error,code", _FAILURE_CASES)
+    async def test_custom_delivery_carries_category(self, method, status, error, code):
+        client = _failing_client(status, error)
+        config = {"url": "http://192.168.1.5/", "template": "a=1", "method": method}
+        with patch("oss.jobs._forward_common.assert_outbound_url_safe"), \
+             patch("oss.jobs._forward_common.get_http_client", return_value=client):
+            outcome = await deliver_custom(config, {}, "s", "label")
+        assert outcome == "failed"
+        assert outcome.failure_code == code
+
+    @pytest.mark.asyncio
+    async def test_blocked_destination_carries_outbound_blocked(self):
+        with patch("oss.jobs._forward_common.assert_outbound_url_safe",
+                   side_effect=ValueError("blocked")):
+            outcome = await deliver_custom({"url": "http://x/"}, {}, "s", "label")
+        assert outcome == "blocked"
+        assert outcome.failure_code == "outbound_blocked"
+
+    @pytest.mark.asyncio
+    async def test_pin_refusal_is_outbound_blocked(self):
+        with patch("oss.jobs._forward_common._pinned_request",
+                   side_effect=ValueError("refused")):
+            posted = await http_post("http://x/", {}, "s", "label")
+            fetched = await http_get("http://x/", "a=1", {}, "s", "label")
+        assert posted.failure_code == fetched.failure_code == "outbound_blocked"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("code", [case.values[2] for case in _FAILURE_CASES])
+    async def test_apply_records_category_names_it_when_disabling_and_success_clears(
+        self, code
+    ):
+        target = _Target(consecutive_failures=2, name="Hook")
+        outcome = forward_common.FailedOutcome("failed", code)
+        with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
+            await apply_delivery_outcome(target, outcome)
+        assert target.last_failure_code == code
+        assert target.last_failure_at is not None
+        assert target.enabled is False
+        assert mock_log.call_args.args[0].endswith(
+            f"after 3 consecutive delivery failures (last failure: {code})"
+        )
+        await apply_delivery_outcome(target, "delivered")
+        assert target.last_failure_code is None
+
+    @pytest.mark.asyncio
+    async def test_plain_outcome_strings_keep_the_generic_codes(self):
+        target = _Target()
+        await apply_delivery_outcome(target, "failed")
+        assert target.last_failure_code == "delivery_failed"
+        await apply_delivery_outcome(target, "blocked")
+        assert target.last_failure_code == "outbound_blocked"

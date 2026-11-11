@@ -11,6 +11,7 @@
 
 import { defineStore } from 'pinia'
 import { logDebug, logInfo } from '@/ui'
+import { tokenStateOf, type FailureRecord, type TokenState } from '@/modules/failureClassification'
 import { version as packageVersion } from '../../package.json'
 
 export const useGlobalStore = defineStore('global', {
@@ -36,6 +37,9 @@ export const useGlobalStore = defineStore('global', {
 
       fetchTimout: 30000,
       url: undefined as string | undefined,
+
+      // The most recent failed API request, kept by apiClient for every call.
+      lastFailure: null as FailureRecord | null,
 
       updatedDeviceData: 0,
       updatedBatchData: 0,
@@ -98,6 +102,14 @@ export const useGlobalStore = defineStore('global', {
         return 'Bearer ' + import.meta.env.VITE_APP_TOKEN
 
       return 'Bearer ' + windowToken
+    },
+    /** Whether a usable API key reaches the page (runtime env-config.js, else the build-time value). */
+    tokenState(): TokenState {
+      const windowToken = (window as unknown as Record<string, unknown>).VITE_APP_TOKEN
+      const buildToken = import.meta.env.VITE_APP_TOKEN
+      if ((windowToken === undefined || windowToken === '__TOKEN__') && buildToken)
+        return tokenStateOf(buildToken)
+      return tokenStateOf(windowToken)
     },
     uiVersion(): string {
       return import.meta.env.VITE_APP_VERSION ?? packageVersion.replace(/-migration$/, '')

@@ -158,6 +158,51 @@ def assert_outbound_url_safe(url: str) -> None:
     _outbound_address(host)
 
 
+class UrlRuleError(ValueError):
+    """A URL that breaks the shared URL rule; the message names the field."""
+
+
+def _has_whitespace_or_control(value: str) -> bool:
+    """True when the text holds a space, tab, newline or any other control character."""
+    return any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+
+
+def validate_http_url(
+    value: str,
+    *,
+    field: str,
+    schemes: tuple[str, ...] = ("http", "https"),
+    max_length: int | None = None,
+) -> str:
+    """Check a user-typed URL and return it unchanged, or raise ValueError naming the field.
+
+    Syntax only (no DNS lookup): a scheme from ``schemes``, a host, no whitespace or
+    control characters, no ``user:pass@`` credentials, and at most ``max_length``
+    characters. A destination the server calls is additionally checked by
+    ``assert_outbound_url_safe``. The web client applies the same rule with the
+    same wording (web/src/core/url.ts).
+    """
+    allowed = " or ".join(f"{scheme}://" for scheme in schemes)
+    if max_length is not None and len(value) > max_length:
+        raise UrlRuleError(f"{field} must be at most {max_length} characters")
+    if _has_whitespace_or_control(value):
+        raise UrlRuleError(f"{field} must not contain spaces or control characters")
+    try:
+        parsed = urlparse(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise UrlRuleError(f"{field} is not a valid URL") from exc
+    if parsed.scheme not in schemes:
+        raise UrlRuleError(f"{field} must start with {allowed}")
+    if not parsed.hostname:
+        raise UrlRuleError(f"{field} must include a host name")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise UrlRuleError(f"{field} must not contain a username or password")
+    if port == 0:
+        raise UrlRuleError(f"{field} has an invalid port")
+    return value
+
+
 def resolve_and_pin_outbound_url(url: str) -> OutboundUrl:
     """Resolve a forwarding URL once and pin its eventual TCP peer.
 

@@ -35,7 +35,7 @@ from core.models import Base
 from core.openapi_tags import OPENAPI_TAGS
 from core.schema_drift import warn_on_drift
 from core.schemas.errors import ERROR_RESPONSES
-from core.utils import loggable_path
+from core.utils import UrlRuleError, loggable_path
 from oss.routers import batches as batches_router
 from oss.routers import batch_readings as batch_readings_router
 from oss.routers import batch_steps as batch_steps_router
@@ -187,15 +187,23 @@ async def validation_handler(request: Request, exc: RequestValidationError):
     validation detail is logged server-side rather than returned, matching the same rule 500s
     follow: developer-authored text is fine to pass through verbatim, but a raw Pydantic error
     list is internal shape, not a message.
+
+    A URL-rule failure (`core.utils.UrlRuleError`) is the exception: its message is written for
+    the person typing the URL and names the field, so it is returned as the `message`.
     """
     request_id = getattr(request.state, "request_id", None)
     _validation_logger.error(
         "Request validation error (requestId=%s): %s", request_id, exc
     )
+    url_messages = [
+        str(error["ctx"]["error"])
+        for error in exc.errors()
+        if isinstance(error.get("ctx", {}).get("error"), UrlRuleError)
+    ]
     return JSONResponse(
         {
             "error": "validation_error",
-            "message": "Invalid request",
+            "message": "; ".join(url_messages) or "Invalid request",
             "requestId": request_id,
         },
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

@@ -720,4 +720,65 @@ describe('useGlobalStore', () => {
     })
 
   })
+
+  describe('tokenState', () => {
+    it('is undefined when neither the page nor the build supplies a token', () => {
+      import.meta.env.VITE_APP_TOKEN = ''
+      window.VITE_APP_TOKEN = undefined
+      expect(useGlobalStore().tokenState).toBe('undefined')
+    })
+
+    it('falls back to the build token while the page token is the placeholder', () => {
+      import.meta.env.VITE_APP_TOKEN = 'build-key'
+      window.VITE_APP_TOKEN = '__TOKEN__'
+      expect(useGlobalStore().tokenState).toBe('ok')
+    })
+
+    it('is placeholder when the placeholder is all there is', () => {
+      import.meta.env.VITE_APP_TOKEN = ''
+      window.VITE_APP_TOKEN = '__TOKEN__'
+      expect(useGlobalStore().tokenState).toBe('placeholder')
+    })
+
+    it('is empty for a blank page token', () => {
+      window.VITE_APP_TOKEN = '  '
+      expect(useGlobalStore().tokenState).toBe('empty')
+    })
+
+    it('is ok for a page token', () => {
+      window.VITE_APP_TOKEN = 'page-key'
+      expect(useGlobalStore().tokenState).toBe('ok')
+    })
+  })
+
+  describe('token', () => {
+    it('uses the page token when it is set', () => {
+      window.VITE_APP_TOKEN = 'page-key'
+      expect(useGlobalStore().token).toBe('Bearer page-key')
+    })
+
+    it('uses the build token while the page token is the placeholder', () => {
+      import.meta.env.VITE_APP_TOKEN = 'build-key'
+      window.VITE_APP_TOKEN = '__TOKEN__'
+      expect(useGlobalStore().token).toBe('Bearer build-key')
+    })
+  })
+
+  describe('lastFailure', () => {
+    it('starts empty and can be set and cleared', () => {
+      const store = useGlobalStore()
+      expect(store.lastFailure).toBeNull()
+      store.lastFailure = { method: 'GET', path: 'x' }
+      expect(store.lastFailure).toEqual({ method: 'GET', path: 'x' })
+      store.lastFailure = null
+      expect(store.lastFailure).toBeNull()
+    })
+  })
+
+  describe('baseURL from the build', () => {
+    it('uses VITE_APP_HOST when set', () => {
+      import.meta.env.VITE_APP_HOST = 'http://build-host/'
+      expect(useGlobalStore().baseURL).toBe('http://build-host/')
+    })
+  })
 })

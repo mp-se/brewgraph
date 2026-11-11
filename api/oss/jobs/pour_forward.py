@@ -275,6 +275,6 @@ async def _forward(db, tap, reading, targets: list, *, on_disable=None) -> bool:
             integration.config, values, tap.id, "pour_forward custom_forward"
         )
         outcomes.append(outcome)
-        await apply_delivery_outcome(integration, outcome, on_disable)
+        await apply_delivery_outcome(integration, outcome, on_disable, db())
     db().commit()
     return all(o != "failed" for o in outcomes)

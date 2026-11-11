@@ -17,12 +17,15 @@ from pydantic import (BaseModel, ConfigDict, Field, FiniteFloat, field_validator
 
 from core.enums import DeviceBatchRole, DeviceColor, DeviceStatus
 from core.schemas.envelope import build_envelope, reject_if_too_large
+from core.utils import validate_http_url
 from oss.gravity_formula import (GRAVITY_CALIBRATION_MAX_POINTS,
                                  GRAVITY_FORMULA_MAX_LENGTH, FormulaUnit,
                                  effective_formula_unit, normalize_formula,
                                  validate_formula)
 from oss.registries.device_types import device_type_registry
 from oss.schemas._camel import to_camel
+
+DEVICE_URL_MAX_LENGTH = 80
 
 
 class GravityCalibrationPoint(BaseModel):
@@ -59,7 +62,7 @@ class DeviceBase(BaseModel):
     board: Optional[str] = Field(default=None, max_length=10)
     gyro_model: Optional[str] = Field(default=None, max_length=20)
     device_filtered: bool = Field(default=False)
-    url: Optional[str] = Field(default=None, max_length=80)
+    url: Optional[str] = Field(default=None, max_length=DEVICE_URL_MAX_LENGTH)
     # A brewer-owned backup of the device's own configuration, stored verbatim in the
     # standard envelope. A firmware that answers `proxy_fetch` with plain text rather
     # than JSON is accepted and kept as {"raw": "..."} — the server does not interpret
@@ -73,6 +76,15 @@ class DeviceBase(BaseModel):
     gravity_calibration_data: Optional[List[GravityCalibrationPoint]] = Field(
         default_factory=list, max_length=GRAVITY_CALIBRATION_MAX_POINTS
     )
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _url_is_well_formed(cls, value):
+        """A device's base URL is one the server calls: http(s), a host, no credentials.
+        Empty means no URL. Runs before the length constraint so its message names the field."""
+        if not value or not isinstance(value, str):
+            return value
+        return validate_http_url(value, field="url", max_length=DEVICE_URL_MAX_LENGTH)
 
     @field_validator("gravity_formula")
     @classmethod
@@ -133,6 +145,12 @@ class DeviceResponse(DeviceBase):
     failed_ingest_counter: int = 0
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("url", mode="before")
+    @classmethod
+    def _url_is_well_formed(cls, value):
+        """A stored URL is read back as it is, so an older row never fails a response."""
+        return value
 
     @model_validator(mode="after")
     def _report_effective_formula_unit(self) -> "DeviceResponse":

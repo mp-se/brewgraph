@@ -4,6 +4,8 @@
 """Tests for fermentation step endpoints — covers FermentationStepService."""
 import uuid
 
+import pytest
+
 from sqlalchemy.orm import Session
 
 from core.config import get_settings
@@ -178,6 +180,35 @@ def test_fermentation_step_trigger_type_accepts_explicit_value(app_client):
     )
     assert r.status_code == 201
     assert r.json()[0]["triggerType"] == "manual"
+
+
+def test_fermentation_step_control_defaults_to_fridge(app_client):
+    """An omitted control is stored and answered as fridge; beer is kept as given."""
+    batch_id = _create_batch(app_client)
+    r = app_client.post(
+        f"/batches/{batch_id}/fermentation-steps",
+        json=[{"batchId": batch_id, "order": 1, "type": "primary", "temp": 20.0, "days": 7},
+              {"batchId": batch_id, "order": 2, "type": "crash", "temp": 2.0, "days": 2,
+               "control": "beer"}],
+        headers=headers,
+    )
+    assert r.status_code == 201
+    assert [s["control"] for s in r.json()] == ["fridge", "beer"]
+    listed = app_client.get(f"/batches/{batch_id}/fermentation-steps", headers=headers)
+    assert [s["control"] for s in listed.json()] == ["fridge", "beer"]
+
+
+@pytest.mark.parametrize("control", [None, "", "Fridge", "chamber"])
+def test_fermentation_step_control_rejects_null_and_unknown(app_client, control):
+    """A null or unknown control is answered 422."""
+    batch_id = _create_batch(app_client)
+    r = app_client.post(
+        f"/batches/{batch_id}/fermentation-steps",
+        json=[{"batchId": batch_id, "order": 1, "type": "primary", "temp": 20.0, "days": 7,
+               "control": control}],
+        headers=headers,
+    )
+    assert r.status_code == 422
 
 
 class TestSuggestTriggerType:

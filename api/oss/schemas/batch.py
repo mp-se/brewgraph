@@ -11,7 +11,7 @@
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 from pydantic import (BaseModel, ConfigDict, Field, computed_field,
                        field_serializer, field_validator)
@@ -20,6 +20,9 @@ from core.enums import BatchStatus
 from oss.precision import quantise, quantised
 from oss.schemas._camel import to_camel
 from oss.schemas.batch_dry_hop import BatchDryHopCreate, BatchDryHopResponse  # noqa: F401
+
+if TYPE_CHECKING:
+    from oss.services.chamber_status import ChamberResolution
 
 
 class BatchBase(BaseModel):
@@ -161,12 +164,47 @@ class BatchResponse(BatchCreate):
         return None
 
 
+class ChamberStatus(BaseModel):
+    """What the batch's chamber controller is told at this moment (mode B/F/R).
+
+    `target_temperature`, `step_id`, `step_number` and `day_of_step` are null in mode R.
+    `reason` is `controlling`, `no_chamber_controller`, `not_accepting_ingest` or
+    `no_step_today`.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    mode: str
+    target_temperature: Optional[float] = None
+    temp_units: str = "C"
+    reason: str
+    step_id: Optional[uuid.UUID] = None
+    step_number: Optional[int] = None
+    step_count: int
+    day_of_step: Optional[int] = None
+
+    @classmethod
+    def from_resolution(cls, resolution: "ChamberResolution") -> "ChamberStatus":
+        """Build the response model from the shared resolution."""
+        position = resolution.position
+        return cls(
+            mode=resolution.mode,
+            target_temperature=resolution.target_temperature,
+            reason=resolution.reason,
+            step_id=position.step_id if position else None,
+            step_number=position.number if position else None,
+            step_count=resolution.step_count,
+            day_of_step=position.day if position else None,
+        )
+
+
 class BatchListResponse(BatchResponse):
-    """Batch list view with reading counts."""
+    """Batch list view with reading counts and, while chamber control is active, its status."""
 
     gravity_count: int = 0
     pressure_count: int = 0
     temperature_count: int = 0
+    chamber_status: Optional[ChamberStatus] = None
 
 
 from oss.schemas.registry import \

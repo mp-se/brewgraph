@@ -28,6 +28,7 @@
           <th class="col-md-2">Temp ({{ tempUnit }})</th>
           <th class="col-md-1">Days</th>
           <th class="col-md-2">Date</th>
+          <th class="col-md-2">Control</th>
           <th v-if="editable" class="col-md-1"></th>
         </tr>
       </thead>
@@ -55,6 +56,14 @@
             <span v-else>{{ step.days }}</span>
           </td>
           <td>{{ step.date }}</td>
+          <td>
+            <select v-if="editable" class="app-native-input app-native-input--dense" aria-label="Control"
+              :value="stepControl(step.control)" @change="updateStep(index, 'control', $event.target.value)">
+              <option value="fridge">Chamber</option>
+              <option value="beer">Beer</option>
+            </select>
+            <span v-else>{{ stepControl(step.control) === 'beer' ? 'Beer' : 'Chamber' }}</span>
+          </td>
           <td v-if="editable">
             <app-button type="button" variant="negative" dense @click="removeStep(index)" aria-label="Clear active steps">
               <q-icon name="delete_forever" />
@@ -71,6 +80,7 @@
 <script setup>
 import { computed } from 'vue'
 import { tempToC, tempToF, roundValue } from '@/modules/utils'
+import { stepControl } from '@/core/fermentation/steps'
 import { decimalsFor, stepFor } from '@/modules/useUnitConversion'
 
 const props = defineProps({
@@ -124,7 +134,8 @@ function addStep() {
       type: '',
       temp: 20,
       days: 1,
-      date: null
+      date: null,
+      control: 'fridge'
     }
   ]
   emit('update:fermentationSteps', updated)

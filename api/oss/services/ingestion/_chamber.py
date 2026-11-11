@@ -11,14 +11,11 @@
 resolution against a batch's FermentationStep schedule."""
 import logging
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Optional
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
-from sqlalchemy import select
 
 from core.enums import DeviceType, TempType
-from core.models.registry import resolve_model
+from oss.services.chamber_status import chamber_today, resolve_chamber_status
 
 from ._utils import Device
 
@@ -129,133 +126,50 @@ class _ChamberIngestionMixin:
                 created_at=now,
             ))
 
-    def _step_has_ended(self, step, today: date, end: date) -> bool:
-        """Return True if a non-triggered step's date/days window has elapsed.
-
-        Manual-trigger steps never auto-end via the days timeout -- only via
-        triggered_at, which callers check before invoking this helper.
-        """
-        is_manual = step.trigger_type == "manual"
-        return not is_manual and today >= end
-
-    def _find_active_step(self, steps, today: date):
-        """Return (matched_step_or_None, last_computed_end_date_or_None) for a batch's steps.
-
-        Walks steps in order, tracking the latest computed end date across all
-        of them and returning the first step whose window is currently open.
-        A step that already fired (triggered_at set) advances the cursor early
-        so the next step becomes current even before its own window starts.
-        """
-        matched = None
-        last_end = None
-        advanced_early = False
-        for step in steps:
-            if step.date is None:
-                continue
-            start = step.date
-            end = start + timedelta(days=step.days)
-            if last_end is None or end > last_end:
-                last_end = end
-            if step.triggered_at is not None:
-                advanced_early = True
-                continue
-            if self._step_has_ended(step, today, end):
-                continue
-            effective_start = today if advanced_early else start
-            if effective_start <= today:
-                matched = step
-                break
-        return matched, last_end
-
-    def _resolve_today(
-        self,
-        local_timestamp: Optional[str] = None,
-        tz_name: Optional[str] = None,
-    ) -> date:
+    def _resolve_today(self) -> date:
         """Return "today" for chamber-mode day-based step-window resolution.
 
-        When the polling device supplies both `local_timestamp` (a naive ISO
-        8601 wall-clock reading, e.g. "2026-08-26T14:32:00") and a valid IANA
-        `tz_name` (e.g. "America/Chicago"), the device's own local calendar
-        date is trusted directly -- no further tz conversion is needed since
-        local_timestamp is already the device's local wall-clock time; the
-        ZoneInfo lookup exists to validate the identifier. Any parse failure
-        (bad timestamp, unknown/garbage timezone) falls back to the server's
-        local calendar date rather than raising -- a chamber controller with
-        a wrong clock can't retry or fix itself mid-poll.
+        The controller's own clock is deliberately not consulted: the batch response
+        resolves its status with `chamber_today()` too, and the two must name the same
+        step at every moment, including either side of local midnight.
 
-        Subclasses that need a different notion of "today" (for example one
-        derived from stored timezone settings) should override this method
-        rather than reimplementing resolve_chamber_mode() -- the returned
-        date is used verbatim as the day-based cursor for matching
-        FermentationStep windows.
+        A subclass that measures schedules in another timezone overrides this method
+        rather than reimplementing resolve_chamber_mode(); the same date must then be
+        used wherever the batch status is resolved. The returned date is used verbatim
+        as the day-based cursor for matching FermentationStep windows.
         """
-        if local_timestamp and tz_name:
-            try:
-                ZoneInfo(tz_name)
-                return datetime.fromisoformat(local_timestamp).date()
-            except (ValueError, ZoneInfoNotFoundError):
-                pass
-        return date.today()
+        return chamber_today()
 
-    def resolve_chamber_mode(
-        self,
-        device: Optional[Device],
-        local_timestamp: Optional[str] = None,
-        timezone: Optional[str] = None,
-    ) -> dict:
+    def resolve_chamber_mode(self, device: Optional[Device]) -> dict:
         """Resolve the chamber controller's target setpoint for the polling device.
 
-        `local_timestamp`/`timezone` are the device's optional self-reported
-        wall-clock reading and IANA identifier (see `_resolve_today`) -- when
-        both are present and valid they drive the day-boundary used to match
-        FermentationStep windows instead of the server's own date. Absent or
-        invalid values fall back to today's server date unchanged.
+        The step is chosen for `_resolve_today()`, whatever time the controller
+        reports about itself.
 
         The response is never empty: either a concrete target_temperature+mode pair,
         or mode R with no target temperature.
         """
         rest = {"target_temperature": None, "temp_units": "C", "mode": "R"}
 
-        # Step 1: device not linked to any batch at all -> R (degenerate case of step 2).
+        # A device not linked to any batch at all -> R.
         if device is None or device.batch_id is None:
             return rest
-
         batch = self._batch_svc.get(device.batch_id)
-        # Steps 2-3: batch not accepting ingest (unlinked, deleted, accept_ingest=false),
-        # or not activated for temperature control -> R.
-        if (
-            not batch
-            or not batch.accept_ingest
-            or batch.deleted_at is not None
-            or not batch.chamber_control_active
-        ):
+        if batch is None:
             return rest
 
-        # Step 4: find the FermentationStep for this batch/device whose computed
-        # date range (date to date+days) contains today.
-        FermentationStep = resolve_model("FermentationStep")  # pylint: disable=invalid-name
-        steps = self._db.execute(
-            select(FermentationStep).where(
-                FermentationStep.batch_id == batch.id,
-                FermentationStep.device_id == device.id,
-            ).order_by(FermentationStep.order.asc())
-        ).scalars().all()
-
-        today = self._resolve_today(local_timestamp, timezone)
-        matched, last_end = self._find_active_step(steps, today)
-
-        if matched is not None:
-            # Unknown/empty control (common on Brewfather-imported steps) -> bare R:
-            # spec says R never carries a target temperature.
-            if matched.control == "beer":
-                return {"target_temperature": matched.temp, "temp_units": "C", "mode": "B"}
-            if matched.control == "fridge":
-                return {"target_temperature": matched.temp, "temp_units": "C", "mode": "F"}
-        # Step 5: no matching step. Past the last step's end -> auto-deactivate.
-        elif last_end is not None and today >= last_end:
+        resolution = resolve_chamber_status(batch, device, self._resolve_today())
+        # Past the last step's end -> auto-deactivate. Only the poll acts on this;
+        # resolving the status for a batch response never writes.
+        if resolution.schedule_ended:
             batch.chamber_control_active = False
             self._commit_or_log(
                 "Failed to auto-deactivate chamber control for batch %s: %s", batch.id
             )
-        return rest
+        if resolution.mode == "R":
+            return rest
+        return {
+            "target_temperature": resolution.target_temperature,
+            "temp_units": "C",
+            "mode": resolution.mode,
+        }

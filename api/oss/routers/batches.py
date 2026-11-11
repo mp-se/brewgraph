@@ -37,11 +37,13 @@ from oss.extensions.retention import \
     oss_retention_provider as get_retention_cutoff
 from oss.extensions.tenant import DEFAULT_TENANT_ID
 from oss.schemas._page import CursorPage, Page, encode_cursor, parse_cursor
+from oss.schemas.batch import ChamberStatus
 from oss.schemas.prediction import PredictionResponse
 from oss.schemas.registry import get as _s
 from oss.services import (BatchDryHopService, BatchService, get_batch_service,
                           get_dry_hop_service, get_prediction_service,
                           get_vessel_service)
+from oss.services.chamber_status import resolve_batch_chamber_status
 from oss.services.prediction import PredictionService
 from oss.services.storage_vessel import StorageVesselService
 
@@ -54,6 +56,12 @@ StorageVesselResponse   = _s("StorageVesselResponse")
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/batches", dependencies=[Depends(api_key_auth)])
+
+
+def _chamber_status(batch) -> Optional[ChamberStatus]:
+    """The batch's chamber status while control is active, else None. Read-only."""
+    resolution = resolve_batch_chamber_status(batch)
+    return ChamberStatus.from_resolution(resolution) if resolution else None
 
 
 # ---------------------------------------------------------------------------
@@ -90,6 +98,7 @@ async def list_batches(  # pylint: disable=too-many-arguments,too-many-positiona
         data.gravity_count = gravity_count
         data.pressure_count = pressure_count
         data.temperature_count = temperature_count
+        data.chamber_status = _chamber_status(b)
         items.append(data)
 
     return Page(items=items, total=total, page=page, page_size=page_size,
@@ -118,6 +127,7 @@ async def get_batch_by_id(
     data.gravity_count = len(batch.gravity_readings) if batch.gravity_readings else 0
     data.pressure_count = len(batch.pressure_readings) if batch.pressure_readings else 0
     data.temperature_count = len(batch.temp_readings) if batch.temp_readings else 0
+    data.chamber_status = _chamber_status(batch)
     return data
 
 

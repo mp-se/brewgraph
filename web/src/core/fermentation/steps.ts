@@ -20,6 +20,9 @@ export interface FermentationStepOptions {
   usesFahrenheit?: boolean
 }
 
+/** A step's control is the chamber air (`fridge`, the default) or the beer probe (`beer`). */
+export const stepControl = (control: unknown): 'fridge' | 'beer' => (control === 'beer' ? 'beer' : 'fridge')
+
 const useFahrenheit = (options: FermentationStepOptions) => options.usesFahrenheit === true
 
 export function parseFermentationStepsForEditor(
@@ -39,7 +42,8 @@ export function parseFermentationStepsForEditor(
         ? Number(tempToF(Number(step.temp ?? 20)).toFixed(1))
         : Number(step.temp ?? 20),
       days: Number(step.days ?? 1),
-      date: step.date ?? ''
+      date: step.date ?? '',
+      control: stepControl(step.control)
     }))
   } catch {
     return []
@@ -62,7 +66,7 @@ function normalizeStep(step: EditorFermentationStep, index: number) {
     temp: Number(step.temp ?? 20),
     days: Number(step.days ?? 1),
     date: typeof step.date === 'string' && step.date.trim() ? step.date : null,
-    control: step.control ?? 'fridge'
+    control: stepControl(step.control)
   }
 }
 
@@ -83,24 +87,4 @@ export function fermentationStepsPayload(
     ...normalizeStep({ ...step, order: index }, index),
     batchId
   }))
-}
-
-/** True when a date window includes `at`, defaulting to the current local day. */
-export function hasActiveFermentationStepAt(steps: unknown, at: Date = new Date()): boolean {
-  if (!Array.isArray(steps)) return false
-
-  const today = new Date(at)
-  today.setHours(0, 0, 0, 0)
-
-  return steps.some((step) => {
-    if (typeof step?.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(step.date)) return false
-
-    const start = new Date(`${step.date}T00:00:00`)
-    if (Number.isNaN(start.getTime())) return false
-
-    const days = Math.max(1, Number(step.days ?? 1))
-    const end = new Date(start)
-    end.setDate(start.getDate() + days - 1)
-    return start <= today && today <= end
-  })
 }

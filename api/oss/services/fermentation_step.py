@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from core.models.registry import resolve_model
 from oss.schemas.fermentation_step import FermentationStepCreate
 from oss.services.base import BaseService
+from oss.services.chamber_status import chamber_today
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ class FermentationStepService(BaseService):
         than the server's own — overriding this one method is what lets the
         scheduling logic below stay shared rather than forked per timezone policy.
         """
-        return date.today()
+        return chamber_today()
 
     def activate(self, batch_id: UUID) -> List[FermentationStep]:
         """Activate temperature control for a batch's step list.

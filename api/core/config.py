@@ -62,11 +62,18 @@ def api_key_setting(name: str = "API_KEY") -> str:
 
 class Settings(BaseSettings):
     """Application settings and configuration parameters."""
-    version: str = "0.9.5"
+    version: str = "0.9.6"
     app_name: str = "BrewGraph API"
     redis_host: str = config("REDIS_HOST", cast=str, default="localhost")
     # Optional Redis AUTH password; empty (default) connects without auth.
     redis_password: SecretStr = config("REDIS_PASSWORD", cast=str, default="")
+    # Socket timeouts, in seconds, for every Redis call. A Redis that accepts the
+    # connection but stops answering fails the call after redis_socket_timeout instead
+    # of blocking the request or job thread. No code path issues a blocking Redis command.
+    redis_socket_connect_timeout: int = bounded_int(
+        "REDIS_SOCKET_CONNECT_TIMEOUT", default=2, minimum=1
+    )
+    redis_socket_timeout: int = bounded_int("REDIS_SOCKET_TIMEOUT", default=5, minimum=1)
     scheduler_enabled: bool = config("SCHEDULER_ENABLED", cast=bool, default=True)
     cache_enabled: bool = config("CACHE_ENABLED", cast=bool, default=True)
     # Defaults to False: only set True when the API sits behind the bundled nginx

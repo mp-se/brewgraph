@@ -88,7 +88,5 @@ async def _process_chamber(payload: dict, ctx: IngestContext) -> Response:
         raise
     _notify_temp(ctx.background_tasks, device)
     ctx.background_tasks.add_task(enqueue_forward, device.id, DEFAULT_TENANT_ID)
-    setpoint = ctx.ingestion_svc.resolve_chamber_mode(
-        device, payload.get("local_timestamp"), payload.get("timezone")
-    )
+    setpoint = ctx.ingestion_svc.resolve_chamber_mode(device)
     return JSONResponse(content=setpoint, status_code=200)

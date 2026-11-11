@@ -151,8 +151,7 @@ import { useDeviceOptions } from '@/modules/useDeviceOptions'
 import {
   parseFermentationStepsForEditor,
   serializeFermentationSteps,
-  persistFermentationSteps as persistSteps,
-  hasActiveFermentationStepNow
+  persistFermentationSteps as persistSteps
 } from '@/modules/fermentationStepEditor'
 import { persistDryHops } from '@/modules/dryHopEditor'
 
@@ -269,8 +268,6 @@ const {
   updateDeviceOptions
 } = useDeviceOptions()
 
-const activeFermentationSteps = ref([])
-
 const gravityDevice = computed(() =>
   batch.value?.gravityDeviceId
     ? deviceStore.devices.find((d) => d.id === batch.value.gravityDeviceId) ?? null
@@ -291,12 +288,8 @@ const chamberDevice = computed(() =>
 const parsedFermentationSteps = ref([])
 const stagedDryHops = ref([])
 
-const showControllerActive = computed(() => {
-  return (
-    Boolean(batch.value?.chamberDeviceId) &&
-    hasActiveFermentationStepNow(activeFermentationSteps.value)
-  )
-})
+// The server decides whether the controller is being given a target; see Batch.chamberStatus.
+const showControllerActive = computed(() => batch.value?.chamberStatus?.reason === 'controlling')
 
 // Sync parsed steps back to batch whenever the fragment updates the array
 // Convert F→C before storing (database always stores in Celsius)
@@ -336,7 +329,6 @@ watch(updatedBatchData, async () => {
   if (batchSaved.value) {
     batchSaved.value.fermentationSteps = batch.value.fermentationSteps
   }
-  if (storedSteps.length > 0) activeFermentationSteps.value = storedSteps
 })
 
 function applyBrewfatherLink(b) {
@@ -380,7 +372,6 @@ onMounted(async () => {
   batch.value = null
   showValidation.value = true
   updateDeviceOptions()
-  activeFermentationSteps.value = []
 
   if (isNew()) {
     batchSaved.value = new Batch()
@@ -412,10 +403,6 @@ onMounted(async () => {
       batchSaved.value.gravityDeviceId = batch.value.gravityDeviceId
       batchSaved.value.pressureDeviceId = batch.value.pressureDeviceId
       batchSaved.value.chamberDeviceId = batch.value.chamberDeviceId
-
-      if (storedSteps.length > 0) {
-        activeFermentationSteps.value = storedSteps
-      }
     } else {
       global.messageError = 'Failed to load batch ' + router.currentRoute.value.params.id
     }
@@ -515,6 +502,9 @@ const save = async () => {
           global.messageError = 'Saved batch, but failed to save fermentation steps'
           return
         }
+        // Replacing the steps switches chamber control off; ask the server what it says now.
+        const refreshed = await batchStore.getBatch(batch.value.id)
+        batch.value.chamberStatus = refreshed?.chamberStatus ?? null
         batch.value.fermentationSteps = serializeFermentationSteps(parsedFermentationSteps.value)
         batchSaved.value = Batch.fromJson(batch.value.toJson())
         batchSaved.value.fermentationSteps = batch.value.fermentationSteps

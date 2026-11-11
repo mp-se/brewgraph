@@ -218,9 +218,10 @@ class TestChamberPollResolution:
         batch = app_client.get(f"/batches/{batch_id}", headers=headers).json()
         assert batch["chamberControlActive"] is False
 
-    def test_poll_local_timestamp_resolves_step_server_date_would_miss(self, app_client):
-        """A valid local_timestamp+timezone drives day-window matching even when the
-        server's own date would land past the (backdated) step's window."""
+    def test_poll_local_timestamp_does_not_choose_the_step(self, app_client):
+        """A valid local_timestamp+timezone is ignored: the step is chosen for the server's
+        chamber date, so a controller's clock cannot select a step the batch page does not
+        show."""
         truncate_database()
         batch_id = _create_batch(app_client)
         device = _create_device(app_client, "CP09")
@@ -243,10 +244,8 @@ class TestChamberPollResolution:
         finally:
             db.remove()
 
-        # Server's own date.today() is now 10 days past this step's window ->
-        # bare R without the device-supplied local date (asserted by the
-        # regression test below). With a local_timestamp landing inside the
-        # backdated window, the device's own calendar date should win instead.
+        # The server date is 10 days past this step's window; a local_timestamp
+        # landing inside the backdated window must not change that.
         r = app_client.post(
             "/ingest/chamber",
             json={
@@ -261,8 +260,8 @@ class TestChamberPollResolution:
         )
         assert r.status_code == 200
         data = r.json()
-        assert data["mode"] == "B"
-        assert data["target_temperature"] == 20.0
+        assert data["mode"] == "R"
+        assert data["target_temperature"] is None
 
     def test_poll_without_local_timestamp_fields_unchanged(self, app_client):
         """A poll with neither `local_timestamp` nor `timezone` must fall back
@@ -349,8 +348,8 @@ class TestChamberPollResolution:
         r = app_client.post(f"/batches/{batch_id}/fermentation-steps/activate", headers=headers)
         assert r.status_code == 400
 
-    def test_poll_step_with_empty_control_returns_bare_r(self, app_client):
-        """Matched step with control not in {beer, fridge} -> bare R, no target."""
+    def test_poll_step_without_control_resolves_to_fridge(self, app_client):
+        """A step created without a control is stored as fridge and answers mode F."""
         truncate_database()
         batch_id = _create_batch(app_client)
         device = _create_device(app_client, "CP09")
@@ -358,14 +357,14 @@ class TestChamberPollResolution:
         app_client.post(
             f"/batches/{batch_id}/fermentation-steps",
             json=[{"batchId": batch_id, "deviceId": device["id"], "order": 1,
-                   "type": "primary", "temp": 20.0, "days": 7, "control": ""}],
+                   "type": "primary", "temp": 20.0, "days": 7}],
             headers=headers,
         )
         app_client.post(f"/batches/{batch_id}/fermentation-steps/activate", headers=headers)
 
         data = _poll(app_client, device["token"])
-        assert data["mode"] == "R"
-        assert data["target_temperature"] is None
+        assert data["mode"] == "F"
+        assert data["target_temperature"] == 20.0
 
     def test_replacing_steps_clears_active_flag(self, app_client):
         """A changed schedule requires explicit re-activation."""

@@ -418,16 +418,22 @@ describe('BatchView', () => {
       expect(wrapper.vm.batch.fermentationSteps).toContain('Primary')
     })
 
-    it('loads device stepList if existing batch has fermentationChamber', async () => {
-      const existing = new Batch(1, 'Existing')
-      existing.fermentationChamber = 10
+    it.each([
+      ['controlling', true],
+      ['no_step_today', false]
+    ])('shows the controller as active from chamberStatus reason %s', async (reason, shown) => {
+      const existing = new Batch({
+        id: 'b1',
+        name: 'Existing',
+        chamberControlActive: true,
+        chamberStatus: { mode: 'F', reason, stepCount: 1, targetTemperature: null }
+      })
       piniaMocks.batchStore.getBatch.mockResolvedValue(existing)
-      piniaMocks.deviceStore.getFermentationSteps.mockResolvedValue('[step1]')
 
-      routerMock.currentRoute.value.params.id = '1'
+      routerMock.currentRoute.value.params.id = 'b1'
       const wrapper = mountWrapper()
       await flushPromises()
-      expect(wrapper.vm.activeFermentationSteps).toBe('[step1]')
+      expect(wrapper.vm.showControllerActive).toBe(shown)
     })
   })
 

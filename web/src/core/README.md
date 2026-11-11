@@ -5,6 +5,7 @@ Shared, framework-neutral client-side domain logic for BrewGraph products.
 Current modules:
 
 - Integration payload preview and template rendering
+- Plain-language labels for an integration target's last failure category
 - BeerXML parsing
 - Cursor and numbered pagination helpers
 - Brewing calculations and unit conversions

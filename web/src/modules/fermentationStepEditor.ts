@@ -13,7 +13,6 @@ import { logDebug } from '@/ui'
 import { config, deviceStore } from '@/modules/pinia'
 import {
   fermentationStepsPayload as coreFermentationStepsPayload,
-  hasActiveFermentationStepAt,
   parseFermentationStepsForEditor as coreParseFermentationStepsForEditor,
   serializeFermentationSteps as coreSerializeFermentationSteps,
   stepsInCelsius as coreStepsInCelsius,
@@ -66,9 +65,4 @@ export async function persistFermentationSteps(
   const result = await deviceStore.addFermentationSteps(batchId, payload)
   logDebug('fermentationStepEditor.persistFermentationSteps()', 'addFermentationSteps result:', result)
   return result
-}
-
-/** True when any step's date window includes today. */
-export function hasActiveFermentationStepNow(steps: unknown): boolean {
-  return hasActiveFermentationStepAt(steps)
 }

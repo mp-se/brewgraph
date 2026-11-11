@@ -219,7 +219,7 @@
             </p>
             <p class="text-caption q-mb-sm">
               <span v-if="i.lastSuccessAt">Last success: {{ new Date(i.lastSuccessAt).toLocaleString() }}.</span>
-              <span v-if="i.lastFailureAt" class="q-ml-sm text-warning">Last failure: {{ i.lastFailureCode }}.</span>
+              <span v-if="i.lastFailureAt" class="q-ml-sm text-warning">Last failure: {{ integrationFailureLabel(i.lastFailureCode) || 'delivery failed' }}.</span>
               <span v-if="i.consecutiveFailures" class="q-ml-sm">{{ i.consecutiveFailures }} consecutive failures.</span>
               <span v-if="!i.enabled && i.disabledReason" class="q-ml-sm">Paused: {{ i.disabledReason }}.</span>
             </p>
@@ -260,10 +260,13 @@ import {
 } from '@/modules/classes'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import {
+  brewfatherUrlError,
+  integrationFailureLabel,
   integrationTypeAfterMeasurementChange,
   previewIntegration,
   TEMPLATE_EXAMPLES,
   TEMPLATE_TOKENS_BY_MEASUREMENT,
+  urlError as urlRuleError,
   type Measurement,
   type IntegrationPreview
 } from '@brewgraph/core'
@@ -325,29 +328,33 @@ const confirmDeleteMessage = ref('')
 
 const isCustom = computed(() => form.type === INTEGRATION_TYPE_CUSTOM_FORWARD)
 
-/** Syntactic check only — scheme + host, mirroring the server's own first check
- * (`core.utils.assert_outbound_url_safe`). The DNS/loopback/link-local check that
- * function also does is IO-bearing and stays server-side; this just keeps an
- * obviously-malformed address from ever reaching that call. */
-function isValidHttpUrl(value: string): boolean {
-  let parsed: URL
-  try {
-    parsed = new URL(value)
-  } catch {
-    return false
+const URL_MAX_LENGTH = 2048
+
+/** The same rule the API applies to `config.url`, plus the Brewfather path check for the
+ * built-in types; the server's own message for the field is shown until the URL is edited. */
+const serverUrlError = ref('')
+watch(
+  () => [form.config.url, form.type] as const,
+  () => {
+    serverUrlError.value = ''
   }
-  return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== ''
-}
+)
 
 const urlError = computed(() => {
   const url = form.config.url.trim()
-  if (!url || isValidHttpUrl(url)) return ''
-  return 'Enter a valid http:// or https:// URL'
+  if (!url) return ''
+  const rule = { field: 'config.url', maxLength: URL_MAX_LENGTH }
+  return urlRuleError(url, rule) ?? brewfatherUrlError(form.type, url) ?? serverUrlError.value
 })
+
+/** Keep the server's message for the URL next to its field after a rejected save. */
+function keepServerUrlError() {
+  if (global.messageError.includes('config.url')) serverUrlError.value = global.messageError
+}
 
 const canSave = computed(() => {
   if (!form.name.trim() || !form.config.url.trim()) return false
-  if (!isValidHttpUrl(form.config.url.trim())) return false
+  if (urlError.value) return false
   if (isCustom.value && !form.config.template.trim()) return false
   return true
 })
@@ -469,8 +476,9 @@ async function updateTarget(id: string) {
   if (updated) {
     global.messageSuccess = 'Integration target saved'
     resetForm()
-  } else if (!global.messageError) {
-    global.messageError = 'Failed to save integration target'
+  } else {
+    keepServerUrlError()
+    if (!global.messageError) global.messageError = 'Failed to save integration target'
   }
 }
 
@@ -493,11 +501,12 @@ async function addTarget() {
   if (created) {
     global.messageSuccess = 'Integration target added'
     resetForm()
-  } else if (!global.messageError) {
+  } else {
+    keepServerUrlError()
     // apiClient already set the specific server-side reason (e.g. the SSRF check's
     // "URL resolves to disallowed address ..."); only fall back to a generic
     // message if for some reason it didn't.
-    global.messageError = 'Failed to add integration target'
+    if (!global.messageError) global.messageError = 'Failed to add integration target'
   }
 }
 

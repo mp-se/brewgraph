@@ -31,7 +31,23 @@
       <div v-else>
         <q-icon name="warning" class="text-negative" size="2.5rem" />
         <p class="text-weight-bold text-negative q-mt-sm q-mb-xs">Startup failed</p>
-        <p class="q-mb-md" style="font-size: 0.85rem">{{ loadingError }}</p>
+        <div class="text-left q-mb-md" style="font-size: 0.85rem" data-testid="startup-diagnosis">
+          <p class="q-mb-xs">Failed step: {{ failedStep }}</p>
+          <template v-if="diagnosis">
+            <p class="text-weight-medium q-mb-xs">{{ diagnosis.title }}</p>
+            <p class="q-mb-xs">{{ diagnosis.detail }}</p>
+            <p class="q-mb-xs">{{ diagnosis.next }}</p>
+            <p v-if="diagnosis.hint" class="q-mb-xs">
+              <code>{{ diagnosis.hint }}</code>
+            </p>
+          </template>
+          <p v-else class="q-mb-xs">Checking what went wrong…</p>
+          <p class="q-mb-xs">API address: {{ global.apiURL }}</p>
+          <p class="q-mb-none">Fix the cause, then reload the page.</p>
+        </div>
+        <app-button variant="outline-primary" dense :disabled="checking" @click="checkAgain()">
+          Check again
+        </app-button>
         <app-button variant="outline-secondary" dense @click="hideSpinner()">Dismiss</app-button>
       </div>
     </div>
@@ -77,12 +93,17 @@ import {
 } from '@/modules/pinia'
 import { logDebug } from '@/ui'
 import { useEventStream } from '@/modules/useEventStream'
+import { diagnose } from '@/modules/startupProbes'
 
 const eventStream = useEventStream()
 const loadingStep = ref('Starting up…')
 const loadingStepIndex = ref(0)
 const loadingTotalSteps = 5
-const loadingError = ref('')
+const loadingError = ref(false)
+const failedStep = ref('')
+const diagnosis = ref(null)
+const checking = ref(false)
+let failedIndex = 0
 
 const showChrome = computed(() => global.initialized)
 
@@ -129,41 +150,63 @@ onMounted(async () => {
   if (!global.initialized) {
     logDebug('App.onMounted()', 'Initializing')
     showSpinner()
-
-    const steps = [
-      {
-        label: 'Loading configuration…',
-        run: async () => {
-          const ok = await config.load()
-          if (ok) saveConfigState()
-          return ok
-        }
-      },
-      { label: 'Loading devices…', run: () => deviceStore.getDeviceList() },
-      { label: 'Loading batches…', run: () => batchStore.getBatchList() },
-      { label: 'Loading taps…', run: () => tapStore.getTapList() },
-      { label: 'Loading vessels…', run: () => vesselStore.getVesselList() },
-      { label: 'Loading yeast strains…', run: () => yeastStrainStore.load() }
-    ]
-
-    for (const [i, step] of steps.entries()) {
-      loadingStep.value = step.label
-      loadingStepIndex.value = i + 1
-      const ok = await step.run()
-      logDebug('App.onMounted()', step.label, ok)
-      if (!ok) {
-        loadingError.value = `${step.label.replace('…', '')} failed. Check your connection and API key, then reload the page.`
-        return
-      }
-    }
-
-    global.initialized = true
-    hideSpinner()
-    connect()
+    await runStartup(0)
   } else {
     connect()
   }
 })
+
+const startupSteps = [
+  {
+    label: 'Loading configuration…',
+    run: async () => {
+      const ok = await config.load()
+      if (ok) saveConfigState()
+      return ok
+    }
+  },
+  { label: 'Loading devices…', run: () => deviceStore.getDeviceList() },
+  { label: 'Loading batches…', run: () => batchStore.getBatchList() },
+  { label: 'Loading taps…', run: () => tapStore.getTapList() },
+  { label: 'Loading vessels…', run: () => vesselStore.getVesselList() },
+  { label: 'Loading yeast strains…', run: () => yeastStrainStore.load() }
+]
+
+// Run the startup steps from `from`; on a failure stop, name the step and diagnose it.
+async function runStartup(from) {
+  for (let i = from; i < startupSteps.length; i++) {
+    const step = startupSteps[i]
+    loadingStep.value = step.label
+    loadingStepIndex.value = i + 1
+    global.lastFailure = null
+    const ok = await step.run()
+    logDebug('App.onMounted()', step.label, ok)
+    if (!ok) {
+      failedIndex = i
+      failedStep.value = step.label.replace('…', '')
+      loadingError.value = true
+      diagnosis.value = await diagnose()
+      return
+    }
+  }
+
+  loadingError.value = false
+  global.initialized = true
+  hideSpinner()
+  connect()
+}
+
+// Re-probe the web server and the API, then run the failed step (and the rest) again.
+async function checkAgain() {
+  checking.value = true
+  try {
+    diagnosis.value = null
+    // A failing step diagnoses itself once, after the step ran again.
+    await runStartup(failedIndex)
+  } finally {
+    checking.value = false
+  }
+}
 
 function showSpinner() {
   logDebug('App.showSpinner()')
@@ -179,7 +222,9 @@ function hideSpinner() {
 <style>
 .loading {
   position: fixed;
-  width: 320px;
+  width: 480px;
+  max-width: 94vw;
+  box-sizing: border-box;
   padding: 20px;
   top: 0;
   right: 0;
