@@ -336,22 +336,7 @@ describe('gravityChartData', () => {
   })
 
   describe('mapGravityVelocityData', () => {
-    it('should calculate velocity from hourly slots', () => {
-      const now = Date.now()
-      const oneHourAgo = now - 3600000
-
-      const gList = [
-        { created: new Date(oneHourAgo).toISOString(), gravity: 1.050, velocity: null },
-        { created: new Date(now).toISOString(), gravity: 1.045, velocity: null }
-      ]
-
-      const result = mapGravityVelocityData(gList)
-
-      expect(result).toHaveProperty('velocity')
-      expect(result).toHaveProperty('development')
-    })
-
-    it('should include development velocity series', () => {
+    it('should plot the stored velocity of each reading', () => {
       const gList = [
         { created: '2024-01-01T10:00:00Z', gravity: 1.050, velocity: -0.1 },
         { created: '2024-01-01T11:00:00Z', gravity: 1.045, velocity: -0.1 }
@@ -359,26 +344,31 @@ describe('gravityChartData', () => {
 
       const result = mapGravityVelocityData(gList)
 
-      expect(result.development).toHaveLength(2)
-      expect(result.development[0].y).toBe(-0.1)
+      expect(result).toHaveLength(2)
+      expect(result[0].y).toBe(-0.1)
     })
 
-    it('should skip null development velocities', () => {
+    it('should skip readings without a velocity', () => {
       const gList = [
         { created: '2024-01-01T10:00:00Z', gravity: 1.050, velocity: -0.1 },
+        { created: '2024-01-01T11:00:00Z', gravity: 1.045, velocity: null },
+        { created: '2024-01-01T12:00:00Z', gravity: 1.044 }
+      ]
+
+      expect(mapGravityVelocityData(gList)).toHaveLength(1)
+    })
+
+    it('should not derive a velocity from the gravity values', () => {
+      const gList = [
+        { created: '2024-01-01T10:00:00Z', gravity: 1.050, velocity: null },
         { created: '2024-01-01T11:00:00Z', gravity: 1.045, velocity: null }
       ]
 
-      const result = mapGravityVelocityData(gList)
-
-      expect(result.development).toHaveLength(1)
+      expect(mapGravityVelocityData(gList)).toEqual([])
     })
 
     it('should handle empty list', () => {
-      const result = mapGravityVelocityData([])
-
-      expect(result.velocity).toEqual([])
-      expect(result.development).toEqual([])
+      expect(mapGravityVelocityData([])).toEqual([])
     })
   })
 

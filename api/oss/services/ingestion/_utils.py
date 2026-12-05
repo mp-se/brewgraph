@@ -17,6 +17,7 @@ import math
 from typing import Optional
 
 from core.models.registry import resolve_model
+from oss.numbers import celsius_from_fahrenheit
 from oss.precision import quantise
 
 Batch = resolve_model("Batch")
@@ -53,7 +54,7 @@ def _safe_float(value, default: Optional[float] = 0.0) -> Optional[float]:
     """
     try:
         f = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     if not math.isfinite(f):
         return default
@@ -96,5 +97,8 @@ def _payload_temperature(payload: dict) -> Optional[float]:
     if temperature is None:
         return None
     if payload.get("temp_units", "C").upper() == "F":
-        temperature = quantise((temperature - 32) * 5 / 9, "temperature")
+        celsius = celsius_from_fahrenheit(temperature)
+        if celsius is None:
+            return None
+        temperature = quantise(celsius, "temperature")
     return temperature

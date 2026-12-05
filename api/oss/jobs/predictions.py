@@ -19,6 +19,7 @@ from core.log import LogLevel, system_log
 from core.ml.fermentation_completion_predictor import \
     FermentationCompletionPredictor
 from core.models.registry import resolve_model
+from oss.services.yeast_profile import YeastProfile, resolve_yeast_profile
 
 Prediction = resolve_model("Prediction")
 _Batch = resolve_model("Batch")
@@ -48,6 +49,23 @@ def _hours_left_to_outcome(hours_left: float | None) -> PredictionOutcome:
         return PredictionOutcome.NEAR_DONE
     return PredictionOutcome.FERMENTING
 
+
+def _predict_hours_left(batch, history, latest, hours_elapsed: float) -> float | None:
+    """Run the predictor for one batch, with the yeast profile that applies to it."""
+    profile = resolve_yeast_profile(batch) or YeastProfile()
+    return _get_predictor().predict(
+        history=history,
+        current_gravity=latest.gravity,
+        current_temp=latest.temperature or 20.0,
+        start_gravity=batch.og,
+        plateau_gravity=batch.fg,
+        hours_elapsed=hours_elapsed,
+        yeast_temp_min=profile.temp_min,
+        yeast_temp_max=profile.temp_max,
+        yeast_attenuation_min=profile.attenuation_min,
+        yeast_attenuation_max=profile.attenuation_max,
+        is_lager=1 if profile.type == "lager" else 0,
+    )
 
 
 async def task_update_predictions() -> None:
@@ -122,15 +140,7 @@ async def task_update_predictions() -> None:
                 ):
                     continue
 
-                predictor = _get_predictor()
-                hours_left = predictor.predict(
-                    history=history,
-                    current_gravity=latest.gravity,
-                    current_temp=latest.temperature or 20.0,
-                    start_gravity=batch.og,
-                    plateau_gravity=batch.fg,
-                    hours_elapsed=hours_elapsed,
-                )
+                hours_left = _predict_hours_left(batch, history, latest, hours_elapsed)
                 outcome = _hours_left_to_outcome(hours_left)
                 if existing is None:
                     existing = Prediction(

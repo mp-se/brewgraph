@@ -37,6 +37,7 @@ export interface BrewGraphGravityRecord {
   rssi: number | null
   runTime: number | null
   excluded: boolean
+  importSource?: string | null
   createdAt: string
   deviceId: string | null
 }
@@ -51,6 +52,7 @@ export interface BrewGraphPressureRecord {
   rssi: number | null
   runTime: number | null
   excluded: boolean
+  importSource?: string | null
   createdAt: string
   deviceId: string | null
 }
@@ -135,6 +137,7 @@ export interface BrewGraphVesselTempReading {
   rssi: number | null
   excluded: boolean
   isAggregate: boolean
+  importSource?: string | null
   createdAt: string | null
 }
 
@@ -148,6 +151,7 @@ export interface BrewGraphVesselPressureReading {
   runTime: number | null
   excluded: boolean
   isAggregate: boolean
+  importSource?: string | null
   createdAt: string | null
 }
 

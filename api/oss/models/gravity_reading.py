@@ -10,7 +10,7 @@ single-tenant and every row carries DEFAULT_TENANT_ID; there is no tenant table 
 from datetime import UTC, datetime
 
 from sqlalchemy import (BigInteger, Boolean, Float, ForeignKey, Identity,
-                        Index, Integer, Uuid)
+                        Index, Integer, String, Uuid, false)
 from sqlalchemy.orm import mapped_column, relationship
 
 from core.models import Base
@@ -39,6 +39,9 @@ class GravityReading(Base):
     gravity = mapped_column(Float, nullable=True)
     angle = mapped_column(Float, nullable=True)
     velocity = mapped_column(Float, nullable=True)
+    velocity_calculated = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     battery = mapped_column(Float, nullable=True)
     battery_percent = mapped_column(Float, nullable=True)
     rssi = mapped_column(Float, nullable=True)
@@ -46,6 +49,7 @@ class GravityReading(Base):
     excluded = mapped_column(Boolean, nullable=False, default=False)
     is_aggregate = mapped_column(Boolean, nullable=False, default=False)
     deleted_at = mapped_column(UtcDateTime(), nullable=True, default=None)
+    import_source = mapped_column(String(20), nullable=True)
     created_at = mapped_column(
         UtcDateTime(), nullable=False, default=lambda: datetime.now(UTC)
     )

@@ -101,9 +101,12 @@
               Device
             </app-button>
             <app-button
+              v-if="hasVelocity"
               @click="filterVelocity"
               type="button"
-              variant="outline-secondary" dense
+              :variant="graphOptions.velocity ? 'secondary' : 'outline-secondary'" dense
+              :aria-pressed="graphOptions.velocity"
+              data-testid="gravity-velocity-toggle"
               :disabled="global.disabled"
             >
               Velocity
@@ -264,7 +267,7 @@ const gravityStats = ref(null)
 
 const gravityData = ref([])
 const gravityVelocityData = ref([])
-const gravityVelocityData1 = ref([])
+const hasVelocity = ref(false)
 const alcoholData = ref([])
 const batteryData = ref([])
 const temperatureData = ref([])
@@ -320,14 +323,7 @@ function filterDevice() {
 
 function filterVelocity() {
   logDebug('BatchGravityGraphView.filterVelocity()')
-  graphOptions.value = {
-    gravity: true,
-    temperature: false,
-    battery: false,
-    alcohol: false,
-    chamber: false,
-    velocity: true
-  }
+  graphOptions.value = { ...graphOptions.value, velocity: !graphOptions.value.velocity }
   apply()
 }
 
@@ -434,9 +430,9 @@ function updateDataSet() {
   alcoholData.value = mapAlcoholData(filteredGravityList)
   chamberData.value = mapChamberData(filteredGravityList)
 
-  const { velocity, development } = mapGravityVelocityData(filteredGravityList)
-  gravityVelocityData.value = velocity
-  gravityVelocityData1.value = development
+  gravityVelocityData.value = mapGravityVelocityData(filteredGravityList)
+  hasVelocity.value = gravityVelocityData.value.length > 0
+  if (!hasVelocity.value) graphOptions.value = { ...graphOptions.value, velocity: false }
 
   currentDataCount.value = gravityData.value.length
   configureGravityChart(
@@ -448,8 +444,7 @@ function updateDataSet() {
       chamber: chamberData.value,
       battery: batteryData.value,
       alcohol: alcoholData.value,
-      velocity: gravityVelocityData.value,
-      development: gravityVelocityData1.value
+      velocity: gravityVelocityData.value
     },
     gravityStats.value
   )

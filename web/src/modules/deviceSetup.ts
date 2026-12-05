@@ -47,7 +47,7 @@ const SETUP: Record<string, DeviceSetup> = {
     tokenInUrl: true
   },
   [DEVICE_TYPE_KEGMON]: {
-    intro: "Server only — the firmware adds /ingest/kegmon and /ingest/kegmon/beer. Configure Kegmon with this server and the tap's token:",
+    intro: "For KegMon and KegMon 2 firmware. Server only — the firmware adds /ingest/kegmon and /ingest/kegmon/beer. Configure Kegmon with this server and the tap's token:",
     path: ''
   },
   [DEVICE_TYPE_CHAMBER_CONTROLLER]: {

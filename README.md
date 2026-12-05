@@ -63,6 +63,7 @@ verified against released firmware.
 - Yeast strain library with batch assignment (Used for improving machine learning result)
 - Batch data export (gravity CSV, pressure CSV, batch JSON)
 - Brewfather batch/recipe import
+- Brewer's Friend brew session import
 - BeerXML recipe import
 - Tap and keg management with pour tracking
 - Storage vessel management
@@ -197,6 +198,8 @@ docker compose up -d
 | `SCHEDULER_ENABLED` | No | `true` | Enable background jobs |
 | `CACHE_ENABLED` | No | `true` | Enable Redis cache |
 | `REDIS_HOST` | No | — | Redis hostname (required if `CACHE_ENABLED=true`) |
+| `REDIS_SOCKET_CONNECT_TIMEOUT` | No | `2` | Seconds to wait when connecting to Redis (integer >= 1) |
+| `REDIS_SOCKET_TIMEOUT` | No | `5` | Seconds to wait for a Redis reply (integer >= 1); a timeout counts as Redis unavailable |
 | `TRUST_PROXY_HEADERS` | No | `false` | Trust `X-Real-IP` / `X-Forwarded-For` (rightmost entry) from a reverse proxy. Set `true` when behind Nginx. |
 | `TRUSTED_PROXIES` | No | loopback and private ranges | Comma-separated IPs or CIDR ranges whose proxy headers are believed. Headers from any other peer, and values that are not IP addresses, are ignored. Narrow it to your proxy address if you can. |
 | `SSE_MAX_CONNECTIONS_PER_IP` | No | `10` | Concurrent live-update (`/events`) streams allowed per client IP; extra connections get 429. `0` = no limit |
@@ -205,6 +208,7 @@ docker compose up -d
 | `AUTH_BLOCK_SECONDS` | No | `300` | Seconds an IP stays blocked after too many failures |
 | `BREWFATHER_USER_KEY` | No | — | Brewfather integration user key |
 | `BREWFATHER_API_KEY` | No | — | Brewfather integration API key |
+| `BREWERS_FRIEND_API_KEY` | No | — | Brewer's Friend API key. Enables importing a brew session in the batch editor; the key stays on the server and is never sent to the browser. |
 
 Each API process can open up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` database connections (40 with the defaults). When several processes share one database, the sum of that figure over all of them must stay below PostgreSQL's `max_connections` (default 100), with headroom for migrations and admin sessions. An invalid value stops startup with an error naming the variable.
 

@@ -108,6 +108,21 @@
         <div class="col-md-12">
           <TapListLogoPicker v-model="config.tapListLogo" :disabled="global.disabled" />
         </div>
+        <div class="col-md-4">
+          <AppInputNumber
+            v-model="config.tapLineCleaningIntervalDays"
+            label="Tap line cleaning interval"
+            unit="days"
+            min="7"
+            max="365"
+            step="1"
+            required
+            lazy-rules
+            :rules="[intervalRule]"
+            help="Days after which a tap line is flagged as due for cleaning"
+            :disabled="global.disabled"
+          />
+        </div>
         <!-- 
         <div class="col-md-6">
           <AppInputNumber
@@ -170,10 +185,15 @@ const darkModeOptions = [
 
 const isSaving = ref(false)
 
+const isValidInterval = (value) => Number.isInteger(value) && value >= 7 && value <= 365
+const intervalRule = (value) =>
+  isValidInterval(value) || 'Enter a whole number of days between 7 and 365'
+
 const saveSettings = async () => {
   logDebug('SettingsView.saveSettings()')
 
   if (!validateCurrentForm()) return
+  if (!isValidInterval(config.tapLineCleaningIntervalDays)) return
 
   isSaving.value = true
   try {

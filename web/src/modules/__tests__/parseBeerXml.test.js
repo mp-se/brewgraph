@@ -296,6 +296,51 @@ describe('parseBeerXml', () => {
     const result = parseBeerXml(xml)
 
     expect(result?.yeast).toBe('California Ale')
+    expect(result?.yeasts.map((y) => y.name)).toEqual(['California Ale', 'English Ale'])
+  })
+
+  it('should read the yeast profile, laboratory and amount of every yeast', () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    <RECIPES>
+      <RECIPE>
+        <NAME>Test</NAME>
+        <YEASTS>
+          <YEAST>
+            <NAME>Diamond Lager</NAME>
+            <LABORATORY>Lallemand</LABORATORY>
+            <PRODUCT_ID>DIAMOND-LAGER-YEAST</PRODUCT_ID>
+            <TYPE>Lager</TYPE>
+            <FLOCCULATION>Very High</FLOCCULATION>
+            <ATTENUATION>82</ATTENUATION>
+            <MIN_TEMPERATURE>10</MIN_TEMPERATURE>
+            <MAX_TEMPERATURE>15</MAX_TEMPERATURE>
+            <AMOUNT>0.0115</AMOUNT>
+            <AMOUNT_IS_WEIGHT>TRUE</AMOUNT_IS_WEIGHT>
+          </YEAST>
+          <YEAST>
+            <NAME>Liquid One</NAME>
+            <AMOUNT>0.05</AMOUNT>
+            <AMOUNT_IS_WEIGHT>FALSE</AMOUNT_IS_WEIGHT>
+          </YEAST>
+        </YEASTS>
+      </RECIPE>
+    </RECIPES>`
+
+    const [first, second] = parseBeerXml(xml).yeasts
+
+    expect(first).toMatchObject({
+      name: 'Diamond Lager',
+      laboratory: 'Lallemand',
+      productId: 'DIAMOND-LAGER-YEAST',
+      type: 'Lager',
+      flocculation: 'Very High',
+      attenuation: 82,
+      minTemp: 10,
+      maxTemp: 15,
+      amount: 11.5,
+      unit: 'g'
+    })
+    expect(second).toMatchObject({ amount: 50, unit: 'ml', attenuation: null })
   })
 
   it('should parse style correctly', () => {

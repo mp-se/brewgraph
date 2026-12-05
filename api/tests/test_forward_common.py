@@ -7,6 +7,7 @@ substitution and HTTP POST/GET dispatch shared by all four forwarding jobs
 # pylint: disable=missing-function-docstring
 import json
 import uuid as uuid_module
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -330,16 +331,13 @@ class TestDeliverCustom:
 # apply_delivery_outcome
 # ---------------------------------------------------------------------------
 
-class _Target:  # pylint: disable=too-few-public-methods
+def _target(consecutive_failures=0, enabled=True, name="Target", id_="tgt-1"):
     """Minimal stand-in for an Integration ORM row -- a plain object (not a
     MagicMock) so integer arithmetic on consecutive_failures behaves like the
     real int column instead of MagicMock's auto-mocked magic methods."""
-
-    def __init__(self, consecutive_failures=0, enabled=True, name="Target", id_="tgt-1"):
-        self.consecutive_failures = consecutive_failures
-        self.enabled = enabled
-        self.name = name
-        self.id = id_  # pylint: disable=invalid-name
+    return SimpleNamespace(
+        consecutive_failures=consecutive_failures, enabled=enabled, name=name, id=id_
+    )
 
 
 class TestApplyDeliveryOutcome:
@@ -350,7 +348,7 @@ class TestApplyDeliveryOutcome:
 
     @pytest.mark.asyncio
     async def test_delivered_resets_a_nonzero_counter(self):
-        target = _Target(consecutive_failures=2)
+        target = _target(consecutive_failures=2)
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, "delivered")
         assert target.consecutive_failures == 0
@@ -359,7 +357,7 @@ class TestApplyDeliveryOutcome:
 
     @pytest.mark.asyncio
     async def test_skipped_leaves_every_counter_alone(self):
-        target = _Target(consecutive_failures=2)
+        target = _target(consecutive_failures=2)
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, "skipped")
         assert target.consecutive_failures == 2
@@ -370,7 +368,7 @@ class TestApplyDeliveryOutcome:
 
     @pytest.mark.asyncio
     async def test_failed_increments_counter(self):
-        target = _Target(consecutive_failures=0)
+        target = _target(consecutive_failures=0)
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, "failed")
         assert target.consecutive_failures == 1
@@ -379,7 +377,7 @@ class TestApplyDeliveryOutcome:
 
     @pytest.mark.asyncio
     async def test_blocked_increments_counter_same_as_failed(self):
-        target = _Target(consecutive_failures=0)
+        target = _target(consecutive_failures=0)
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, "blocked")
         assert target.consecutive_failures == 1
@@ -387,7 +385,7 @@ class TestApplyDeliveryOutcome:
 
     @pytest.mark.asyncio
     async def test_third_consecutive_failure_auto_disables_and_resets_counter(self):
-        target = _Target(consecutive_failures=2, name="Brewfather")
+        target = _target(consecutive_failures=2, name="Brewfather")
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, "failed")
         assert target.enabled is False
@@ -442,7 +440,7 @@ class TestWorkerLifecycle:
 
     @pytest.mark.asyncio
     async def test_on_disable_awaited_only_when_auto_disabling(self):
-        target = _Target(consecutive_failures=2)
+        target = _target(consecutive_failures=2)
         on_disable = AsyncMock()
         with patch("oss.jobs._forward_common.system_log_scheduler"):
             await apply_delivery_outcome(target, "failed", on_disable)
@@ -450,7 +448,7 @@ class TestWorkerLifecycle:
 
     @pytest.mark.asyncio
     async def test_on_disable_not_called_below_threshold(self):
-        target = _Target(consecutive_failures=0)
+        target = _target(consecutive_failures=0)
         on_disable = AsyncMock()
         await apply_delivery_outcome(target, "failed", on_disable)
         on_disable.assert_not_called()
@@ -459,7 +457,7 @@ class TestWorkerLifecycle:
     async def test_mixed_failures_across_three_separate_calls_disable(self):
         """3 consecutive failures, whether from one item's retries or three
         separate items, disable the target the same way."""
-        target = _Target(consecutive_failures=0)
+        target = _target(consecutive_failures=0)
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, "blocked")
             await apply_delivery_outcome(target, "failed")
@@ -535,7 +533,7 @@ class TestFailureCategories:
     async def test_apply_records_category_names_it_when_disabling_and_success_clears(
         self, code
     ):
-        target = _Target(consecutive_failures=2, name="Hook")
+        target = _target(consecutive_failures=2, name="Hook")
         outcome = forward_common.FailedOutcome("failed", code)
         with patch("oss.jobs._forward_common.system_log_scheduler") as mock_log:
             await apply_delivery_outcome(target, outcome)
@@ -550,7 +548,7 @@ class TestFailureCategories:
 
     @pytest.mark.asyncio
     async def test_plain_outcome_strings_keep_the_generic_codes(self):
-        target = _Target()
+        target = _target()
         await apply_delivery_outcome(target, "failed")
         assert target.last_failure_code == "delivery_failed"
         await apply_delivery_outcome(target, "blocked")

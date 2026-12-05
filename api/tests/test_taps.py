@@ -9,6 +9,7 @@
 
 """Tests for tap endpoints."""
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -221,40 +222,58 @@ def test_tap_token_collision_surfaces_as_409():
             session.remove()
 
 
-def test_tap_response_includes_last_seen_camel_case_null(app_client):
-    """GET /taps/{id} exposes lastSeen (camelCase), null for a never-poured tap."""
+def test_tap_response_includes_last_seen_at_camel_case_null(app_client):
+    """GET /taps/{id} exposes lastSeenAt (camelCase), null for a never-poured tap."""
     test_init()
     r = app_client.post("/taps", json=TAP_DATA, headers=headers)
     tap_id = r.json()["id"]
-    assert "lastSeen" in r.json()
-    assert r.json()["lastSeen"] is None
+    assert "lastSeenAt" in r.json()
+    assert r.json()["lastSeenAt"] is None
 
     r2 = app_client.get(f"/taps/{tap_id}", headers=headers)
     assert r2.status_code == 200
-    assert "lastSeen" in r2.json()
-    assert r2.json()["lastSeen"] is None
+    assert "lastSeenAt" in r2.json()
+    assert r2.json()["lastSeenAt"] is None
+    assert "lastSeen" not in r2.json()
+    assert "lastSeen" not in r.json()
+
+
+def test_tap_last_seen_at_serves_stamped_column(app_client):
+    """The `Tap.last_seen` column is served as lastSeenAt, never as lastSeen."""
+    test_init()
+    tap_id = app_client.post("/taps", json=TAP_DATA, headers=headers).json()["id"]
+    session = create_session()
+    try:
+        row = session.get(resolve_model("Tap"), uuid.UUID(tap_id))
+        row.last_seen = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+        session.commit()
+    finally:
+        session.close()
+    body = app_client.get(f"/taps/{tap_id}", headers=headers).json()
+    assert body["lastSeenAt"].startswith("2026-01-02T03:04:05")
+    assert "lastSeen" not in body
 
 
 def test_tap_last_seen_is_not_writable_on_create(app_client):
-    """lastSeen is server-assigned; posting it must not set it (forgeable liveness)."""
+    """lastSeenAt is server-assigned; posting it must not set it (forgeable liveness)."""
     test_init()
-    payload = dict(TAP_DATA, lastSeen="2026-01-01T00:00:00Z")
+    payload = dict(TAP_DATA, lastSeenAt="2026-01-01T00:00:00Z")
     r = app_client.post("/taps", json=payload, headers=headers)
     assert r.status_code == 201
-    assert r.json()["lastSeen"] is None
+    assert r.json()["lastSeenAt"] is None
 
 
 def test_tap_last_seen_is_not_writable_on_update(app_client):
-    """PATCH must not let a client set lastSeen either."""
+    """PATCH must not let a client set lastSeenAt either."""
     test_init()
     r = app_client.post("/taps", json=TAP_DATA, headers=headers)
     tap_id = r.json()["id"]
 
     r2 = app_client.patch(
-        f"/taps/{tap_id}", json={"lastSeen": "2026-01-01T00:00:00Z"}, headers=headers
+        f"/taps/{tap_id}", json={"lastSeenAt": "2026-01-01T00:00:00Z"}, headers=headers
     )
     assert r2.status_code == 200
-    assert r2.json()["lastSeen"] is None
+    assert r2.json()["lastSeenAt"] is None
 
 
 def _tap_counters(tap_id):

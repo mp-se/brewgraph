@@ -17,7 +17,6 @@ thin request/response wrapper around its use case's `_process_*` function
 """
 import logging
 from contextlib import contextmanager
-from json import JSONDecodeError
 from typing import Any, Optional
 
 from fastapi import BackgroundTasks, Depends, Request
@@ -275,7 +274,7 @@ async def ingest_dispatch(
     client_ip = get_client_ip(request)
     try:
         raw = await request.json()
-    except (JSONDecodeError, UnicodeDecodeError) as exc:
+    except ValueError as exc:  # malformed JSON, undecodable bytes, or an over-long integer
         raise HTTPException(status_code=422, detail="Unable to parse request") from exc
 
     device_type = _detect_device_type(raw)

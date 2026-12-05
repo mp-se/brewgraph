@@ -248,6 +248,48 @@ describe('backup → restore round trip', () => {
     })
   })
 
+  it('keeps the import marker of a reading through backup and restore', async () => {
+    BATCH.gravity[0].importSource = 'brewfather'
+    let marked
+    try {
+      marked = await createBrewGraphBackup({
+        baseURL: 'http://x/',
+        token: '[REDACTED:API key param] t',
+        getBatch: vi.fn().mockResolvedValue(BATCH),
+        onProgress: vi.fn()
+      })
+    } finally {
+      delete BATCH.gravity[0].importSource
+    }
+    expect(marked.batches[0].gravityReadings[0].importSource).toBe('brewfather')
+
+    const posted = makeRestoreRecorder()
+    await processBrewGraphRestore(marked, restoreDeps())
+    expect(posted.gravity[0].importSource).toBe('brewfather')
+  })
+
+  it('passes the calculated-velocity marker of a reading to the restore, absent meaning unmarked', async () => {
+    const marked = JSON.parse(JSON.stringify(backup))
+    marked.batches[0].gravityReadings[0].velocityCalculated = true
+    const posted = makeRestoreRecorder()
+    await processBrewGraphRestore(marked, restoreDeps())
+    expect(posted.gravity[0].velocityCalculated).toBe(true)
+
+    const plain = JSON.parse(JSON.stringify(backup))
+    const unmarkedPost = makeRestoreRecorder()
+    await processBrewGraphRestore(plain, restoreDeps())
+    expect(unmarkedPost.gravity[0].velocityCalculated).toBeUndefined()
+  })
+
+  it('restores a backup written before the marker existed', async () => {
+    const older = JSON.parse(JSON.stringify(backup))
+    for (const reading of older.batches[0].gravityReadings) delete reading.importSource
+    const posted = makeRestoreRecorder()
+    await processBrewGraphRestore(older, restoreDeps())
+    expect(posted.gravity).toHaveLength(1)
+    expect(posted.gravity[0].importSource).toBeUndefined()
+  })
+
   it('carries batch notes through the round trip', async () => {
     /*
      * The round trip is the only place this can be checked properly: the

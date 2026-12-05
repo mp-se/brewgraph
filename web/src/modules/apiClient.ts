@@ -47,6 +47,8 @@ export interface RawOptions {
   cache?: RequestCache
   /** Set `false` for a diagnostic probe, so it does not replace the failure it is investigating. Default true. */
   recordFailure?: boolean
+  /** Extra request headers for this call. They never replace `Authorization` or `Content-Type`. */
+  headers?: Record<string, string>
 }
 
 function buildInit(method: string, body: unknown, raw: RawOptions = {}): RequestInit {
@@ -56,6 +58,7 @@ function buildInit(method: string, body: unknown, raw: RawOptions = {}): Request
   return {
     method,
     headers: {
+      ...raw.headers,
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       Authorization: raw.token ?? global.token
     },

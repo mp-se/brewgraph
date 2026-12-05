@@ -27,7 +27,6 @@ export interface GravityGraphData {
   battery: ChartPoint[]
   alcohol: ChartPoint[]
   velocity: ChartPoint[]
-  development: ChartPoint[]
 }
 
 const LINE_DEFAULTS = {
@@ -149,21 +148,13 @@ export function configureGravityChart(
     chart.data.datasets.push({
       label: 'Velocity',
       data: data.velocity,
-      borderColor: 'silver',
-      backgroundColor: 'silver',
-      yAxisID: 'yVelocity',
-      ...LINE_DEFAULTS
-    })
-    chart.data.datasets.push({
-      label: 'Development',
-      data: data.development,
-      borderColor: 'red',
-      backgroundColor: 'red',
+      borderColor: 'purple',
+      backgroundColor: 'purple',
       yAxisID: 'yVelocity',
       ...LINE_DEFAULTS
     })
   }
-  setScale(chart, 'yVelocity', options.velocity, 'right', 'Gravity velocity')
+  setScale(chart, 'yVelocity', options.velocity, 'right', 'points/day')
 
   chart.config.options.scales.x = {
     type: 'time',

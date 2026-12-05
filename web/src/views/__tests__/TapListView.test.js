@@ -14,8 +14,9 @@ import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import TapListView from '../TapListView.vue'
 
-const { globalMock, tapStoreMock, vesselStoreMock, batchStoreMock, sortableListMock } = vi.hoisted(
-  () => ({
+const { globalMock, configMock, tapStoreMock, vesselStoreMock, batchStoreMock, sortableListMock } =
+  vi.hoisted(() => ({
+    configMock: { tapLineCleaningIntervalDays: 14 },
     globalMock: {
       disabled: false,
       clearMessages: vi.fn(),
@@ -38,11 +39,11 @@ const { globalMock, tapStoreMock, vesselStoreMock, batchStoreMock, sortableListM
       sortList: vi.fn(),
       applySortList: vi.fn()
     }
-  })
-)
+  }))
 
 vi.mock('@/modules/pinia', () => ({
   global: globalMock,
+  config: configMock,
   tapStore: tapStoreMock,
   vesselStore: vesselStoreMock,
   batchStore: batchStoreMock
@@ -74,6 +75,7 @@ describe('TapListView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    configMock.tapLineCleaningIntervalDays = 14
     tapStoreMock.tapList = Array.from({ length: 12 }, (_, idx) => ({
       id: `tap-${idx + 1}`,
       name: `Tap ${idx + 1}`,
@@ -179,6 +181,20 @@ describe('TapListView', () => {
     expect(row.text()).toContain('Cleaning due')
   })
 
+  it('flags overdue cleaning on a tap without a keg and not on a recently cleaned one', async () => {
+    const old = new Date(Date.now() - 20 * 86_400_000).toISOString()
+    const recent = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    tapStoreMock.tapList[0] = { ...tapStoreMock.tapList[0], id: 'no-keg', lastCleanedAt: old }
+    tapStoreMock.tapList[1] = { ...tapStoreMock.tapList[1], id: 'clean', lastCleanedAt: recent }
+    vesselStoreMock.vesselList = []
+    const wrapper = mountWrapper()
+    await nextTick()
+
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0].text()).toContain('Cleaning due')
+    expect(rows[1].text()).not.toContain('Cleaning due')
+  })
+
   it('calculates volume progress safely and handles disconnected vessels', async () => {
     const wrapper = mountWrapper()
     await nextTick()
@@ -191,7 +207,18 @@ describe('TapListView', () => {
     expect(wrapper.vm.tapVolumeProgress({ volumeRemaining: -2, totalVolume: 20 })).toBe(0)
   })
 
-  it('detects cleaning due from last-cleaned or creation date only after 14 days', async () => {
+  it('follows the configured cleaning interval', async () => {
+    const wrapper = mountWrapper()
+    await nextTick()
+    const twentyDaysAgo = new Date(Date.now() - 20 * 86_400_000).toISOString()
+
+    configMock.tapLineCleaningIntervalDays = 45
+    expect(wrapper.vm.cleaningDue({ lastCleanedAt: twentyDaysAgo })).toBe(false)
+    configMock.tapLineCleaningIntervalDays = 7
+    expect(wrapper.vm.cleaningDue({ lastCleanedAt: twentyDaysAgo })).toBe(true)
+  })
+
+  it('detects cleaning due from last-cleaned or creation date only after the interval', async () => {
     const wrapper = mountWrapper()
     await nextTick()
     const now = Date.now()

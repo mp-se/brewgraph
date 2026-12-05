@@ -289,7 +289,7 @@
                     :key="selectedPressureDevice.id"
                     :device-type="selectedPressureDevice.deviceType"
                     :token="selectedPressureDevice.token"
-                    :has-readings="!!selectedPressureDevice.lastSeen"
+                    :has-readings="!!selectedPressureDevice.lastSeenAt"
                   />
                 </div>
                 <div v-if="selectedChamberDevice" class="col-md-6">
@@ -297,7 +297,7 @@
                     :key="selectedChamberDevice.id"
                     :device-type="selectedChamberDevice.deviceType"
                     :token="selectedChamberDevice.token"
-                    :has-readings="!!selectedChamberDevice.lastSeen"
+                    :has-readings="!!selectedChamberDevice.lastSeenAt"
                   />
                 </div>
               </div>

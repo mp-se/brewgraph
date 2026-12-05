@@ -148,6 +148,19 @@ def test_register_error_rejects_colliding_with_a_base_code():
         raise AssertionError("register_error silently clobbered a base code")
 
 
+def test_quota_exceeded_and_payload_too_large_are_base_codes():
+    """Codes the app raises through `ApiError` are known, so a later registration cannot
+    redefine them under another status."""
+    register_error("quota_exceeded", 403)
+    register_error("payload_too_large", 422)
+    for code, status in (("quota_exceeded", 404), ("payload_too_large", 413)):
+        try:
+            register_error(code, status)
+        except ValueError:
+            continue
+        raise AssertionError(f"register_error redefined the base code {code}")
+
+
 def test_register_error_rejects_redefining_a_known_code_under_a_new_status():
     """A code meaning two different things depending on import order is exactly the failure
     mode `register_error` exists to prevent."""

@@ -38,6 +38,7 @@ class TempReadingCreate(BaseModel):
     is_aggregate: bool = False
     excluded: bool = Field(default=False)
     created_at: Optional[datetime] = None
+    import_source: Optional[str] = Field(default=None, max_length=20)
 
     _quantise_temperature = quantised("temperature", quantity="temperature")
     _quantise_rssi = quantised("rssi", quantity="signal")

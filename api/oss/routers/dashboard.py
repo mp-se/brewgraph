@@ -32,6 +32,7 @@ from oss.services import (BatchService, DeviceService, GravityService,
                           get_prediction_service, get_pressure_service,
                           get_tap_service, get_temp_service,
                           get_vessel_service)
+from oss.services.brewers_friend import session_id_from_notes
 from oss.services.prediction import PredictionService
 from oss.services.storage_vessel import StorageVesselService
 from oss.services.tap import TapService
@@ -290,6 +291,7 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
             current_pressure=latest_p.pressure if latest_p else None,
             current_temp=latest_temp.temperature if latest_temp else None,
             temp_device_id=b.temp_device_id,
+            brewers_friend_session_id=session_id_from_notes(b.notes),
             first_reading_at=first_measurement.created_at if first_measurement else None,
             battery=freshest.battery if freshest else None,
             battery_percent=freshest.battery_percent if freshest else None,

@@ -33,6 +33,13 @@ ERROR_CODES: dict[int, str] = {
 # ERROR_CODES so `register_error` can reject a new code that collides with a base one.
 _KNOWN_CODES: dict[str, int] = {code: status for status, code in ERROR_CODES.items()}
 
+# Codes raised through `ApiError` that share a status with a default code above, so they
+# cannot be keys of `ERROR_CODES`. They are part of the base list all the same:
+# - quota_exceeded (403): the instance's configured limit for a resource has been reached.
+# - payload_too_large (422): a stored payload exceeds the maximum size and is refused rather
+#   than truncated.
+_KNOWN_CODES.update({"quota_exceeded": 403, "payload_too_large": 422})
+
 
 class ApiError(HTTPException):
     """`HTTPException` carrying a machine-readable `error` code alongside `detail`.

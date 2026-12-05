@@ -1,0 +1,4 @@
+{
+  "message": "unauthorized",
+  "detail": "invalid api key"
+}

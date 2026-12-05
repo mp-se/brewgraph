@@ -61,6 +61,7 @@ export interface DashboardBatch {
   currentPressure: number | null
   currentTemp: number | null
   tempDeviceId: string | null
+  brewersFriendSessionId: string | null
   battery: number | null
   batteryPercent: number | null
   rssi: number | null

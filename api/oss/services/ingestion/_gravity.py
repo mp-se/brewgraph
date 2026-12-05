@@ -16,6 +16,7 @@ from typing import Optional
 from core.log import LogLevel, system_log
 from oss.precision import quantise
 from oss.schemas.gravity_reading import GravityReadingIngest
+from oss.services.gravity_velocity import calculated_velocity
 
 from ._utils import (
     Batch,
@@ -75,6 +76,16 @@ class _GravityIngestionMixin:
             elif batch.fg is not None and gravity < batch.fg * 0.90:
                 excluded = True
 
+        # A velocity the device reported is stored as sent; without one the server
+        # calculates it from the device's recent readings.
+        created_at = datetime.now(UTC)
+        velocity = _optional_float(payload, "velocity")
+        velocity_calculated = False
+        if velocity is None:
+            this_reading = [] if excluded or gravity is None else [(created_at, gravity)]
+            velocity = calculated_velocity(self._db, device.id, created_at, this_reading)
+            velocity_calculated = velocity is not None
+
         # Every measurement is stored as received; an optional one that was not sent is
         # null. Battery is volts, rssi is dBm: neither is range-checked.
         reading = GravityReadingIngest(
@@ -82,14 +93,15 @@ class _GravityIngestionMixin:
             device_id=device.id,
             temperature=temperature,
             gravity=gravity,
-            velocity=_optional_float(payload, "velocity"),
+            velocity=velocity,
+            velocity_calculated=velocity_calculated,
             angle=_optional_float(payload, "angle"),
             battery=_optional_float(payload, "battery"),
             battery_percent=_optional_float(payload, "battery_percent"),
             rssi=_optional_float(payload, "RSSI", "rssi"),
             run_time=_optional_float(payload, "run-time"),
             excluded=excluded,
-            created_at=datetime.now(UTC),
+            created_at=created_at,
         )
         return self._gravity_svc.create(reading) if commit else self._gravity_svc.build(reading)
 

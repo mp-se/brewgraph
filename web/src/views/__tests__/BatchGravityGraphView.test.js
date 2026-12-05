@@ -129,7 +129,7 @@ describe('BatchGravityGraphView', () => {
     mockStores.batch.getBatch.mockResolvedValue({ id: '1', name: 'Batch 1' })
     mockStores.gravity.getGravityListForBatch.mockResolvedValue([
       { id: 1, gravity: 1.05, created: '2023-01-01T10:00:00Z', active: true, temperature: 20 },
-      { id: 2, gravity: 1.045, created: '2023-01-02T10:00:00Z', active: true, temperature: 20 }
+      { id: 2, gravity: 1.045, created: '2023-01-02T10:00:00Z', active: true, temperature: 20, velocity: -12 }
     ])
 
     const mockCanvas = document.createElement('canvas')
@@ -224,11 +224,36 @@ describe('BatchGravityGraphView', () => {
     wrapper.vm.filterDevice()
     expect(wrapper.vm.graphOptions.battery).toBe(true)
 
-    wrapper.vm.filterVelocity()
-    expect(wrapper.vm.graphOptions.velocity).toBe(true)
-
     wrapper.vm.filterGravity()
     expect(wrapper.vm.graphOptions.gravity).toBe(true)
+  })
+
+  it('offers the stored velocity as a toggle that starts off', async () => {
+    mockStores.analytics.date.firstDate = '2023-01-01'
+    mockStores.analytics.date.lastDate = '2023-01-03'
+    const wrapper = await mountWrapper()
+
+    expect(wrapper.vm.graphOptions.velocity).toBe(false)
+    const toggle = wrapper.get('[data-testid="gravity-velocity-toggle"]')
+
+    await toggle.trigger('click')
+    expect(wrapper.vm.graphOptions.velocity).toBe(true)
+    expect(wrapper.vm.graphOptions.gravity).toBe(true)
+
+    await toggle.trigger('click')
+    expect(wrapper.vm.graphOptions.velocity).toBe(false)
+  })
+
+  it('hides the velocity toggle when no reading carries a velocity', async () => {
+    mockStores.analytics.date.firstDate = '2023-01-01'
+    mockStores.analytics.date.lastDate = '2023-01-03'
+    mockStores.gravity.getGravityListForBatch.mockResolvedValue([
+      { id: 1, gravity: 1.05, created: '2023-01-01T10:00:00Z', active: true, temperature: 20 },
+      { id: 2, gravity: 1.045, created: '2023-01-02T10:00:00Z', active: true, temperature: 20 }
+    ])
+    const wrapper = await mountWrapper()
+
+    expect(wrapper.find('[data-testid="gravity-velocity-toggle"]').exists()).toBe(false)
   })
 
   it('exercises time filters', async () => {
@@ -394,7 +419,7 @@ describe('BatchGravityGraphView', () => {
     const wrapper = await mountWrapper()
     const getButton = (name) => wrapper.findAll('button').find((button) => button.text() === name)
 
-    for (const name of ['Gravity', 'Temp', 'Device', 'Velocity']) {
+    for (const name of ['Gravity', 'Temp', 'Device', 'Velocity', 'Velocity']) {
       await getButton(name).trigger('click')
     }
 

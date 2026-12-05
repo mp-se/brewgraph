@@ -9,6 +9,11 @@
  * See LICENSE for details.
  */
 
+import type { SourceYeast } from '@brewgraph/core'
+
+/** One yeast of the Brewfather recipe, as the integration endpoint returns it. */
+export type BrewfatherYeast = SourceYeast
+
 export interface BrewfatherFermentationStep {
   order: number
   date: string
@@ -38,6 +43,7 @@ interface BrewfatherBatchParams {
   volume?: number
   yeastName?: string
   yeastProductId?: string
+  yeasts?: BrewfatherYeast[]
   fermentationSteps?: BrewfatherFermentationStep[]
   dryHops?: BrewfatherDryHop[]
 }
@@ -57,6 +63,7 @@ export class BrewfatherBatch {
   private _volume: number
   private _yeastName: string
   private _yeastProductId: string
+  private _yeasts: BrewfatherYeast[]
   private _fermentationSteps: BrewfatherFermentationStep[]
   private _dryHops: BrewfatherDryHop[]
 
@@ -75,6 +82,7 @@ export class BrewfatherBatch {
     volume = 0,
     yeastName = '',
     yeastProductId = '',
+    yeasts = [],
     fermentationSteps = [],
     dryHops = []
   }: BrewfatherBatchParams = {}) {
@@ -91,6 +99,7 @@ export class BrewfatherBatch {
     this._volume = volume
     this._yeastName = yeastName
     this._yeastProductId = yeastProductId
+    this._yeasts = yeasts
     this._brewfatherId = brewfatherId
     this._fermentationSteps = fermentationSteps
     this._dryHops = dryHops
@@ -112,6 +121,7 @@ export class BrewfatherBatch {
       volume: (d.volume as number) ?? 0,
       yeastName: (d.yeast_name as string) ?? '',
       yeastProductId: (d.yeast_product_id as string) ?? '',
+      yeasts: (d.yeasts as BrewfatherYeast[]) ?? [],
       fermentationSteps: (d.fermentationSteps as BrewfatherFermentationStep[]) ?? [],
       dryHops: (d.dryHops as BrewfatherDryHop[]) ?? []
     })
@@ -129,6 +139,7 @@ export class BrewfatherBatch {
   get fg() { return this._fg }
   get yeastName() { return this._yeastName }
   get yeastProductId() { return this._yeastProductId }
+  get yeasts() { return this._yeasts }
   get volume() { return this._volume }
   get carbonation() { return this._carbonation }
   get fermentationSteps() { return this._fermentationSteps }
@@ -146,6 +157,7 @@ export class BrewfatherBatch {
   set fg(v: number) { this._fg = v }
   set yeastName(v: string) { this._yeastName = v }
   set yeastProductId(v: string) { this._yeastProductId = v }
+  set yeasts(v: BrewfatherYeast[]) { this._yeasts = v }
   set volume(v: number) { this._volume = v }
   set carbonation(v: number) { this._carbonation = v }
   set fermentationSteps(v: BrewfatherFermentationStep[]) { this._fermentationSteps = v }

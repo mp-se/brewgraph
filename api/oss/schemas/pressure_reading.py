@@ -47,6 +47,7 @@ class PressureReadingCreate(PressureReadingBase):
     vessel_id: Optional[uuid.UUID] = None
     device_id: Optional[uuid.UUID] = None
     created_at: Optional[datetime] = None
+    import_source: Optional[str] = Field(default=None, max_length=20)
 
 
 class PressureReadingUpdate(PressureReadingBase):

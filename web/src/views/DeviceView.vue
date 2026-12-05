@@ -138,6 +138,12 @@
           </div>
         </div>
 
+        <DeviceChamberBlock
+          v-if="!isNew() && device.isChamber"
+          :batch="linkedBatch"
+          :steps="activeFermentationSteps ?? []"
+        />
+
         <div class="row q-col-gutter-sm" v-if="activeFermentationSteps != null">
           <div class="col-md-12">
             <hr />
@@ -270,7 +276,7 @@
           <DeviceSetupFragment
             :device-type="device.deviceType"
             :token="device.token"
-            :has-readings="!!device.lastSeen"
+            :has-readings="!!device.lastSeenAt"
           />
         </div>
       </form>
@@ -290,7 +296,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { config, global, deviceStore, vesselStore } from '@/modules/pinia'
+import { config, global, deviceStore, vesselStore, batchStore } from '@/modules/pinia'
 import { storeToRefs } from 'pinia'
 import { validateCurrentForm } from '@/modules/utils'
 import { urlError as urlRuleError } from '@brewgraph/core'
@@ -303,6 +309,7 @@ import {
 } from '@/modules/classes'
 import FermentationStepFragment from '@/fragments/FermentationStepFragment.vue'
 import DeviceSetupFragment from '@/fragments/DeviceSetupFragment.vue'
+import DeviceChamberBlock from '@/components/DeviceChamberBlock.vue'
 import router from '@/modules/router'
 import { logDebug, logInfo } from '@/ui'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -315,6 +322,8 @@ const render = ref('{}')
 const device = ref(null)
 const deviceSaved = ref(null)
 const activeFermentationSteps = ref(null)
+// The batch the chamber controller is linked to; its chamberStatus feeds the Chamber control block.
+const linkedBatch = ref(null)
 const showValidation = ref(false)
 const isSaving = ref(false)
 const isGravityDevice = computed(() => ['gravitymon', 'ispindel'].includes(device.value?.deviceType) ||
@@ -373,6 +382,14 @@ watch(updatedDeviceData, async () => {
   if (steps && steps.length > 0) activeFermentationSteps.value = steps
 })
 
+// The block follows the same batch events as the batch page.
+const { updatedBatchData } = storeToRefs(global)
+watch(updatedBatchData, () => {
+  if (!linkedBatch.value?.id) return
+  const updated = batchStore.batchList.find((b) => b.id === linkedBatch.value.id)
+  if (updated) linkedBatch.value = updated
+})
+
 onMounted(async () => {
   logDebug('DeviceView.onMounted()')
 
@@ -393,6 +410,12 @@ onMounted(async () => {
       const steps = await deviceStore.getFermentationSteps(result.id)
       if (steps && steps.length > 0) {
         activeFermentationSteps.value = steps
+      }
+      linkedBatch.value =
+        result.isChamber && result.batchId ? await batchStore.getBatch(result.batchId) : null
+      await nextTick()
+      if (router.currentRoute.value.query.tab === 'chamber') {
+        document.getElementById('chamber-control')?.scrollIntoView?.()
       }
     } else {
       // global.messageError = "Failed to load device " + id

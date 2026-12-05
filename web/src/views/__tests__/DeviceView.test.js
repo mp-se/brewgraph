@@ -45,6 +45,10 @@ const piniaMocks = vi.hoisted(() => ({
     vesselList: [],
     getVesselList: vi.fn().mockResolvedValue([])
   },
+  batchStore: {
+    batchList: [],
+    getBatch: vi.fn().mockResolvedValue(null)
+  },
   config: {
     gravityFormat: 'SG',
     temperatureFormat: 'C'
@@ -60,6 +64,7 @@ vi.mock('@/modules/pinia', () => ({
   global: piniaMocks.global,
   deviceStore: piniaMocks.deviceStore,
   vesselStore: piniaMocks.vesselStore,
+  batchStore: piniaMocks.batchStore,
   config: piniaMocks.config,
   dashboardStore: piniaMocks.dashboardStore
 }))
@@ -69,6 +74,7 @@ vi.mock('@/modules/router', () => ({
     currentRoute: {
       value: {
         params: { id: 'new' },
+        query: {},
         name: 'device-view'
       }
     },
@@ -425,6 +431,75 @@ describe('DeviceView - Enhanced', () => {
       await flushPromises()
       expect(piniaMocks.deviceStore.deleteDeviceFermentationSteps).toHaveBeenCalledWith(wrapper.vm.device.id)
       expect(piniaMocks.global.messageSuccess).toContain('Fermentation steps removed')
+    })
+  })
+
+  describe('Chamber control block', () => {
+    const chamberDevice = (overrides = {}) =>
+      new Device({
+        id: 'chamber-1',
+        name: 'Chamber',
+        deviceType: 'chamber_controller',
+        batchId: 'b1',
+        ...overrides
+      })
+
+    const mountChamber = async (device, batch) => {
+      piniaMocks.deviceStore.getDevice.mockResolvedValue(device)
+      piniaMocks.batchStore.getBatch.mockResolvedValue(batch)
+      const wrapper = await createWrapper({ id: device.id })
+      await flushPromises()
+      return wrapper
+    }
+
+    it('shows the status line of the linked batch when control is active', async () => {
+      const wrapper = await mountChamber(chamberDevice(), {
+        id: 'b1',
+        name: 'Pale Ale',
+        chamberControlActive: true,
+        chamberStatus: {
+          mode: 'R',
+          targetTemperature: null,
+          reason: 'no_step_today',
+          stepId: null,
+          stepNumber: null,
+          stepCount: 3,
+          dayOfStep: null
+        }
+      })
+      expect(piniaMocks.batchStore.getBatch).toHaveBeenCalledWith('b1')
+      expect(wrapper.find('[data-test="chamber-active"]').text()).toContain(
+        'Chamber control: ON — the controller gets no target (mode R): no step covers today'
+      )
+      expect(wrapper.find('[data-test="chamber-batch-link"]').text()).toBe('Pale Ale')
+    })
+
+    it('says control is off for the linked batch', async () => {
+      const wrapper = await mountChamber(chamberDevice(), {
+        id: 'b1',
+        name: 'Pale Ale',
+        chamberControlActive: false,
+        chamberStatus: null
+      })
+      expect(wrapper.find('[data-test="chamber-off"]').text()).toContain(
+        'Chamber control is off for Pale Ale. Activate it on the batch page.'
+      )
+    })
+
+    it('says so when no batch is linked, without a batch request', async () => {
+      const wrapper = await mountChamber(chamberDevice({ batchId: null }), null)
+      expect(piniaMocks.batchStore.getBatch).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-test="chamber-no-batch"]').text()).toContain(
+        'This controller is not linked to a batch.'
+      )
+    })
+
+    it('is not shown for other device types', async () => {
+      const wrapper = await mountChamber(
+        new Device({ id: 'g1', name: 'Gravity', deviceType: 'gravitymon', batchId: 'b1' }),
+        null
+      )
+      expect(wrapper.find('[data-test="chamber-block"]').exists()).toBe(false)
     })
   })
 

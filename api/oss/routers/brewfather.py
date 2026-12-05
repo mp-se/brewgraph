@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException
 from core.config import get_settings
 from core.schemas.errors import NOT_FOUND_RESPONSES
 from oss.extensions.auth import oss_auth_provider as api_key_auth
+from oss.numbers import finite_float
 from oss.services.brewfather import MAX_RECORDS
 
 logger = logging.getLogger(__name__)
@@ -50,6 +51,47 @@ class BrewfatherDryHop(BaseModel):
     trigger_hours_before: int
 
 
+class BrewfatherYeast(BaseModel):
+    """One yeast of a Brewfather recipe, as the source states it."""
+
+    name: str = ""
+    laboratory: str = ""
+    productId: str = ""
+    attenuation: Optional[float] = None
+    minTemp: Optional[float] = None
+    maxTemp: Optional[float] = None
+    flocculation: str = ""
+    type: str = ""
+    amount: Optional[float] = None
+    unit: str = ""
+
+
+def _number(value) -> Optional[float]:
+    """A JSON number as a float; anything else (missing, text, boolean) is None."""
+    return finite_float(value)
+
+
+def _parse_yeasts(recipe: dict) -> List[BrewfatherYeast]:
+    """Every yeast of the recipe, first listed first; entries that are not objects are skipped."""
+    raw = recipe.get("yeasts", [])
+    return [
+        BrewfatherYeast(
+            name=str(y.get("name") or ""),
+            laboratory=str(y.get("laboratory") or ""),
+            productId=str(y.get("productId") or ""),
+            attenuation=_number(y.get("attenuation")),
+            minTemp=_number(y.get("minTemp")),
+            maxTemp=_number(y.get("maxTemp")),
+            flocculation=str(y.get("flocculation") or ""),
+            type=str(y.get("type") or ""),
+            amount=_number(y.get("amount")),
+            unit=str(y.get("unit") or ""),
+        )
+        for y in (raw if isinstance(raw, list) else [])
+        if isinstance(y, dict)
+    ]
+
+
 class BrewfatherBatch(BaseModel):
     """Brewfather batch summary returned by the integration endpoints."""
 
@@ -66,6 +108,7 @@ class BrewfatherBatch(BaseModel):
     volume: float
     yeast_name: str = ""
     yeast_product_id: str = ""
+    yeasts: List[BrewfatherYeast] = []
     brewfatherId: str
     fermentationSteps: List[BrewfatherFermentationStep] = []
     dryHops: List[BrewfatherDryHop] = []
@@ -122,7 +165,7 @@ async def _fetch_batch_list(status: Optional[str]) -> List[BrewfatherBatch]:  # 
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
             recipe_fields = (
                 "recipe.abv,recipe.color,recipe.ibu,recipe.og,recipe.fg,"
-                "recipe.carbonation,recipe.batchSize,recipe.yeast"
+                "recipe.carbonation,recipe.batchSize,recipe.yeasts"
             )
             include_fields = (
                 f"{recipe_fields},recipe.style.name,recipe.fermentation,recipe.hops"
@@ -154,10 +197,9 @@ async def _fetch_batch_list(status: Optional[str]) -> List[BrewfatherBatch]:  # 
             fg = recipe.get("fg", 0.0)
             carbonation = recipe.get("carbonation", 0.0)
             volume = recipe.get("batchSize", 0.0)
-            yeast_raw = recipe.get("yeast", [])
-            yeast_list = yeast_raw if isinstance(yeast_raw, list) else []
-            yeast_name = yeast_list[0].get("name", "") if yeast_list else ""
-            yeast_product_id = yeast_list[0].get("productId", "") if yeast_list else ""
+            yeasts = _parse_yeasts(recipe)
+            yeast_name = yeasts[0].name if yeasts else ""
+            yeast_product_id = yeasts[0].productId if yeasts else ""
 
             steps = []
             fermentation = recipe.get("fermentation", {})
@@ -189,6 +231,7 @@ async def _fetch_batch_list(status: Optional[str]) -> List[BrewfatherBatch]:  # 
                 volume=volume,
                 yeast_name=yeast_name,
                 yeast_product_id=yeast_product_id,
+                yeasts=yeasts,
                 brewfatherId=batch["_id"],
                 fermentationSteps=steps,
                 dryHops=dry_hops,

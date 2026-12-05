@@ -7,6 +7,8 @@
  * Runs entirely client-side — no server round-trip.
  */
 
+import type { SourceYeast } from '../yeast/yeastImport'
+
 export interface BeerXmlImport {
   name: string
   style: string
@@ -19,6 +21,8 @@ export interface BeerXmlImport {
   carbonation: number | null
   notes: string
   yeast: string
+  /** Every YEAST of the recipe, first listed first; `yeast` is the first one's name. */
+  yeasts: SourceYeast[]
   fermentationSteps: BeerXmlFermentationStep[]
   dryHops: BeerXmlDryHop[]
 }
@@ -52,6 +56,24 @@ function getFloat(parent: Element, tag: string): number | null {
 /** Convert SRM to EBC (SRM × 1.97) */
 function srmToEbc(srm: number): number {
   return Math.round(srm * 1.97)
+}
+
+/** One BeerXML YEAST element. AMOUNT is kilograms (weight) or litres, stored as g or ml. */
+function parseYeast(el: Element): SourceYeast {
+  const amount = getFloat(el, 'AMOUNT')
+  const isWeight = getText(el, 'AMOUNT_IS_WEIGHT').toUpperCase() === 'TRUE'
+  return {
+    name: getText(el, 'NAME'),
+    laboratory: getText(el, 'LABORATORY'),
+    productId: getText(el, 'PRODUCT_ID'),
+    attenuation: getFloat(el, 'ATTENUATION'),
+    minTemp: getFloat(el, 'MIN_TEMPERATURE'),
+    maxTemp: getFloat(el, 'MAX_TEMPERATURE'),
+    flocculation: getText(el, 'FLOCCULATION'),
+    type: getText(el, 'TYPE'),
+    amount: amount === null ? null : Number((amount * 1000).toFixed(3)),
+    unit: amount === null ? '' : isWeight ? 'g' : 'ml'
+  }
 }
 
 export function parseBeerXml(xml: string): BeerXmlImport | null {
@@ -89,9 +111,9 @@ export function parseBeerXml(xml: string): BeerXmlImport | null {
   const styleEl = recipe.querySelector('STYLE')
   const style = styleEl ? getText(styleEl, 'NAME') : ''
 
-  // Yeast — first YEAST entry name
-  const yeastEl = recipe.querySelector('YEAST')
-  const yeast = yeastEl ? getText(yeastEl, 'NAME') : ''
+  // Yeast — every YEAST entry; the first one's name is `yeast`
+  const yeasts: SourceYeast[] = Array.from(recipe.querySelectorAll('YEAST')).map(parseYeast)
+  const yeast = yeasts[0]?.name ?? ''
 
   // Fermentation steps from MASH > MASH_STEPS for mash, and FERMENTATION_STAGES
   const fermentationSteps: BeerXmlFermentationStep[] = []
@@ -155,5 +177,5 @@ export function parseBeerXml(xml: string): BeerXmlImport | null {
     })
   })
 
-  return { name, style, brewer, og, fg, ibu, ebc, volume, carbonation, notes, yeast, fermentationSteps, dryHops }
+  return { name, style, brewer, og, fg, ibu, ebc, volume, carbonation, notes, yeast, yeasts, fermentationSteps, dryHops }
 }

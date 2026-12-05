@@ -10,7 +10,7 @@
 """Tests for system endpoints."""
 import json
 import uuid
-import unittest.mock as mock
+from unittest import mock
 
 import sqlalchemy.exc as sa_exc
 
@@ -109,7 +109,7 @@ def test_info(app_client):
     assert r.status_code == 200
     data = json.loads(r.text)
     assert "version" in data
-    assert data["version"] == "0.9.6"
+    assert data["version"] == "0.9.7"
     assert "databaseOk" in data
 
 

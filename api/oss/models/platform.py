@@ -6,7 +6,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Enum, String, Uuid
+from sqlalchemy import Enum, Integer, String, Uuid
 from sqlalchemy.orm import mapped_column
 
 from core.enums import GravityFormat, PressureFormat, TemperatureFormat, VolumeFormat
@@ -51,6 +51,10 @@ class TenantSettings(Base):
     tap_list_logo = mapped_column(String(20), nullable=True, default=None)
     theme = mapped_column(String(20), nullable=False, default="dark")
     primary_color = mapped_column(String(7), nullable=True, default=None)
+    # Days after which a tap line counts as due for cleaning (7..365, validated by the schema).
+    tap_line_cleaning_interval_days = mapped_column(
+        Integer, nullable=False, default=45, server_default="45",
+    )
     updated_at = mapped_column(
         UtcDateTime(), nullable=False, default=lambda: datetime.now(UTC),
     )

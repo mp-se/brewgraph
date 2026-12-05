@@ -44,7 +44,7 @@
         </span>
       </p>
       <p class="text-caption" v-if="chamberControlActive" data-test="chamber-status">
-        {{ statusLine }}
+        <ChamberStatusLine :status="chamberStatus" :steps="activeSteps" />
       </p>
       <p class="text-warning text-caption" v-if="!chamberControlActive">
         Steps are saved but chamber control is off — the controller holds its own setting until
@@ -116,7 +116,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { global, deviceStore, batchStore, config } from '@/modules/pinia'
 import { logDebug } from '@/ui'
-import { getFormattedTemperature } from '@/modules/utils'
+import ChamberStatusLine from '@/components/ChamberStatusLine.vue'
 import FermentationStepFragment from '@/fragments/FermentationStepFragment.vue'
 import DeviceColorSwatch from '@/components/DeviceColorSwatch.vue'
 import router from '@/modules/router'
@@ -129,29 +129,6 @@ const activeSteps = ref([])
 // server resolves with the same function the controller's poll uses; nothing is derived here.
 const chamberControlActive = computed(() => batch.value?.chamberControlActive === true)
 const chamberStatus = computed(() => batch.value?.chamberStatus ?? null)
-
-const NO_TARGET_REASONS = {
-  no_chamber_controller: 'no chamber controller is selected on the batch',
-  not_accepting_ingest: 'the batch does not accept readings',
-  no_step_today: 'no step covers today'
-}
-
-const statusLine = computed(() => {
-  const status = chamberStatus.value
-  const prefix = 'Chamber control: ON — '
-  if (!status) return prefix + 'waiting for the status'
-  if (status.reason !== 'controlling') {
-    return prefix + 'the controller gets no target (mode R): ' + (NO_TARGET_REASONS[status.reason] ?? status.reason)
-  }
-  const step = activeSteps.value.find((s) => s.id === status.stepId)
-  const name = step?.name ? ` (${step.name})` : ''
-  const days = step?.days ? ` of ${step.days}` : ''
-  const mode = status.mode === 'B' ? 'Beer' : 'Chamber'
-  return (
-    `${prefix}Step ${status.stepNumber} of ${status.stepCount}${name}, ` +
-    `day ${status.dayOfStep}${days}, target ${getFormattedTemperature(status.targetTemperature)}, mode ${mode}`
-  )
-})
 
 async function reloadBatch() {
   const reloaded = await batchStore.getBatch(batch.value.id)

@@ -22,6 +22,7 @@ to deliver a rendered custom_forward payload.
 import json
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import parse_qsl, urlencode, urlparse
@@ -223,14 +224,12 @@ def render_template(template: str, values: dict) -> str:
     return result
 
 
+@dataclass(frozen=True, slots=True)
 class SendResult:
     """Result of one HTTP send: truthy when the destination answered 2xx,
     otherwise `failure_code` holds the redacted failure category."""
 
-    __slots__ = ("failure_code",)
-
-    def __init__(self, failure_code: str | None = None):
-        self.failure_code = failure_code
+    failure_code: str | None = None
 
     def __bool__(self) -> bool:
         return self.failure_code is None

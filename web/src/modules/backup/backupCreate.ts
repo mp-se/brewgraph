@@ -212,6 +212,7 @@ async function collectVesselDetail(
       rssi: (r.rssi as number | null) ?? null,
       excluded: (r.excluded as boolean) ?? false,
       isAggregate: (r.isAggregate as boolean) ?? false,
+      ...(r.importSource ? { importSource: r.importSource as string } : {}),
       createdAt: (r.createdAt as string | null) ?? null
     })),
     pressureReadings: vesselPressure.map((r) => ({
@@ -224,6 +225,7 @@ async function collectVesselDetail(
       runTime: (r.runTime as number | null) ?? null,
       excluded: (r.excluded as boolean) ?? false,
       isAggregate: (r.isAggregate as boolean) ?? false,
+      ...(r.importSource ? { importSource: r.importSource as string } : {}),
       createdAt: (r.createdAt as string | null) ?? null
     }))
   }

@@ -49,7 +49,7 @@ def _parse_temp(value, unit: str) -> float:
     """Parse and convert a temperature value to Celsius."""
     try:
         t = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise HTTPException(status_code=422, detail="temperature must be a number") from exc
     if unit.upper() == "F":
         t = (t - 32) * 5 / 9

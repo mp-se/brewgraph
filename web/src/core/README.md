@@ -6,6 +6,7 @@ Current modules:
 
 - Integration payload preview and template rendering
 - Plain-language labels for an integration target's last failure category
+- Importing a Brewer's Friend brew session: field mapping, import marker, duplicate lookup, failure messages
 - BeerXML parsing
 - Cursor and numbered pagination helpers
 - Brewing calculations and unit conversions
@@ -20,6 +21,8 @@ Current modules:
 - Gravity telemetry-series transformations
 - Keg pour history: level series, daily totals, grouping by day and summary
 - Bounded gravity-formula parsing, evaluation, calibration fitting and profile serialization
+- Yeast library matching: comparison normalisation, certain product-id match, manufacturer filter, suggestions
+- Refreshing a batch from Brewfather: the empty-field diff of a batch against its Brewfather counterpart
 - Fermentation payload normalization
 - Fermentation-step parsing, serialization, and scheduling
 

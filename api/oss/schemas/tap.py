@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from oss.precision import quantised
 from oss.schemas._camel import to_camel
@@ -73,7 +73,12 @@ class TapResponse(TapBase):
     version: int = 1
     token: Optional[str] = None
     last_cleaned_at: Optional[datetime] = None
-    last_seen: Optional[datetime] = None
+    # Reads the `Tap.last_seen` column, serves it as `lastSeenAt`.
+    last_seen_at: Optional[datetime] = Field(
+        default=None,
+        validation_alias=AliasChoices("last_seen", "last_seen_at", "lastSeenAt"),
+        serialization_alias="lastSeenAt",
+    )
     created_at: datetime
     updated_at: datetime
 

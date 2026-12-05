@@ -11,7 +11,7 @@ from core.config import Settings, api_key_setting, generate_api_key, get_setting
 from main_oss import app
 
 SECRET_FIELDS = ["api_key", "database_url", "redis_password", "brewfather_api_key",
-                 "brewfather_user_key", "brewers_friend_api_key", "brewers_friend_user_key"]
+                 "brewfather_user_key", "brewers_friend_api_key"]
 
 
 @pytest.mark.parametrize("name", SECRET_FIELDS)

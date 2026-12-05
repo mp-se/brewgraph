@@ -39,6 +39,7 @@ from core.utils import UrlRuleError, loggable_path
 from oss.routers import batches as batches_router
 from oss.routers import batch_readings as batch_readings_router
 from oss.routers import batch_steps as batch_steps_router
+from oss.routers import brewers_friend as brewers_friend_router
 from oss.routers import brewfather as brewfather_router
 from oss.routers import dashboard as dashboard_router
 from oss.routers import devices as devices_router
@@ -174,6 +175,7 @@ app.include_router(vessel_pours_router.router, responses=ERROR_RESPONSES)
 app.include_router(vessel_readings_router.router, responses=ERROR_RESPONSES)
 app.include_router(yeast_strains_router.router, responses=ERROR_RESPONSES)
 app.include_router(integrations_router.router, responses=ERROR_RESPONSES)
+app.include_router(brewers_friend_router.router, responses=ERROR_RESPONSES)
 
 _validation_logger = logging.getLogger(__name__)
 

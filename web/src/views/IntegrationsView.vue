@@ -235,6 +235,9 @@
       <p class="text-grey-7 q-mb-lg">No integration targets configured.</p>
     </template>
 
+    <hr />
+    <IntegrationsBrewersFriendFragment />
+
     <AppConfirmDialog
       :callback="confirmDeleteCallback"
       :message="confirmDeleteMessage"
@@ -259,6 +262,7 @@ import {
   MEASUREMENT_GRAVITY
 } from '@/modules/classes'
 import AppPageHeader from '@/components/AppPageHeader.vue'
+import IntegrationsBrewersFriendFragment from '@/fragments/IntegrationsBrewersFriendFragment.vue'
 import {
   brewfatherUrlError,
   integrationFailureLabel,

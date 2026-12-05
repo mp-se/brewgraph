@@ -108,6 +108,15 @@
     <BatchYeastSelectorFragment
       v-model:yeast="batch.yeast"
       v-model:yeast-product-id="batch.yeastProductId"
+      v-model:yeast-attenuation-min="batch.yeastAttenuationMin"
+      v-model:yeast-attenuation-max="batch.yeastAttenuationMax"
+      v-model:yeast-temp-min="batch.yeastTempMin"
+      v-model:yeast-temp-max="batch.yeastTempMax"
+      v-model:yeast-flocculation="batch.yeastFlocculation"
+      v-model:yeast-type="batch.yeastType"
+      :source-manufacturer="yeastSource.manufacturer ?? ''"
+      :source-product-id="yeastSource.productId ?? ''"
+      :source-name="yeastSource.name ?? ''"
     />
   </div>
   <div class="col-md-2">
@@ -116,6 +125,10 @@
       label="Accepting"
       :disabled="disabled"
     />
+  </div>
+  <div v-if="yeastNotice || importWarning" class="col-md-12">
+    <p v-if="yeastNotice" class="app-field-help text-grey-7" data-testid="import-yeast-notice">{{ yeastNotice }}</p>
+    <p v-if="importWarning" class="text-warning" role="status" data-testid="import-duplicate-warning">{{ importWarning }}</p>
   </div>
   <div class="col-md-4">
     <AppInputNumber
@@ -261,7 +274,11 @@ const props = defineProps({
   pressureDevice: { type: Object, default: null },
   chamberDevice: { type: Object, default: null },
   showControllerActive: { type: Boolean, default: false },
-  isArchived: { type: Boolean, default: false }
+  isArchived: { type: Boolean, default: false },
+  yeastSource: { type: Object, default: () => ({}) },
+  // What the last import says about the yeast, and a warning about the import as a whole.
+  yeastNotice: { type: String, default: '' },
+  importWarning: { type: String, default: '' }
 })
 
 // Archived batches are read-only (see docs/spec-data-model.md §5.7 "Archiving") —

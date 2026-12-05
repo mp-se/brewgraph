@@ -13,6 +13,7 @@ import { defineStore } from 'pinia'
 import { logDebug, logError } from '@/ui'
 import { BrewfatherBatch } from '@/modules/classes'
 import { apiFetch } from '@/modules/apiClient'
+import { brewfatherRawToRefreshSource, type BrewfatherRefreshSource } from '@brewgraph/core'
 import type { PiniaModel } from '@/modules/piniaModel'
 
 type StoredBrewfatherBatch = PiniaModel<BrewfatherBatch>
@@ -31,6 +32,34 @@ export const useBrewfatherStore = defineStore('brewfatherStore', {
     }
   },
   actions: {
+    /*
+     * Reads one batch from Brewfather by its id (the server passes Brewfather's own payload
+     * through) and maps it to what a refresh reads. A failure carries the message to show:
+     * the server's own for a refused request (keys not configured, Brewfather unreachable, ...).
+     */
+    async getBatchById(
+      id: string
+    ): Promise<{ source: BrewfatherRefreshSource | null; error: string }> {
+      logDebug('brewfatherStore.getBatchById()', id)
+      const noBatch = 'Brewfather has no batch with this ID'
+      try {
+        const res = await apiFetch('GET', 'brewfather/batch/' + encodeURIComponent(id))
+        if (res.status === 404) return { source: null, error: noBatch }
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { message?: unknown } | null
+          const message = typeof body?.message === 'string' ? body.message : ''
+          return { source: null, error: message || `${res.status} ${res.statusText}`.trim() }
+        }
+        const raw = (await res.json()) as Record<string, unknown> | null
+        // Brewfather answers an unknown id with a body that is not a batch.
+        if (!raw || typeof raw._id !== 'string') return { source: null, error: noBatch }
+        return { source: brewfatherRawToRefreshSource(raw), error: '' }
+      } catch (err) {
+        logError('brewfatherStore.getBatchById()', err)
+        return { source: null, error: 'Unable to reach the BrewGraph server.' }
+      }
+    },
+
     async getBatchList(): Promise<boolean> {
       if (this.isValid) {
         logDebug('brewfatherStore.getBatchList()', 'Cache is valid, skipping fetch!')

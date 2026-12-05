@@ -60,6 +60,7 @@ class TempReading(Base):
     temp_type = mapped_column(String(10), nullable=False, default="beer")
     is_aggregate = mapped_column(Boolean, nullable=False, default=False)
     excluded = mapped_column(Boolean, nullable=False, default=False)
+    import_source = mapped_column(String(20), nullable=True)
     created_at = mapped_column(
         UtcDateTime(), nullable=False, default=lambda: datetime.now(UTC)
     )

@@ -106,6 +106,18 @@ export const useBatchStore = defineStore('batchStore', {
     },
 
     /*
+     * Writes only the given fields (one PATCH); every other field of the batch is left as the
+     * server has it. Used where a caller has decided exactly which fields change.
+     */
+    async patchBatchFields(id: string, fields: Record<string, unknown>): Promise<Batch | null> {
+      logDebug('batchStore.patchBatchFields()', id, fields)
+      const json = await apiJson<Record<string, unknown>>('PATCH', 'batches/' + id, fields, {
+        okStatuses: [200]
+      })
+      return json ? Batch.fromJson(json) : null
+    },
+
+    /*
      * Archiving is a status-only transition. `updateBatch()` PATCHes `b.toJson()`,
      * which deliberately excludes `status` — sending the full batch fields alongside
      * a status change risks clobbering server-computed fields, and a status change

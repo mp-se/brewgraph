@@ -26,7 +26,7 @@ function sampleDevice(overrides = {}) {
     batchRole: 'gravity',
     vesselId: null,
     failedIngestCounter: 0,
-    lastSeen: null,
+    lastSeenAt: null,
     ...overrides
   }
 }

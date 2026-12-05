@@ -27,6 +27,18 @@
             @linked="$emit('linked', $event)"
             @cleared="$emit('cleared')"
           />
+          <BatchBrewersFriendImportFragment
+            :disabled="disabled || isArchived"
+            @imported="$emit('brewers-friend-imported', $event)"
+          />
+          <BatchBrewfatherRefreshFragment
+            v-if="!isNew && !isArchived && brewfatherBatchId"
+            :batch-id="String(batchId)"
+            :brewfather-batch-id="brewfatherBatchId"
+            :current="refreshCurrent"
+            :disabled="disabled"
+            @refreshed="$emit('refreshed', $event)"
+          />
           <app-button
             v-if="!isNew && !isArchived"
             type="button"
@@ -65,7 +77,10 @@
 
 <script setup lang="ts">
 import BatchBeerXmlImportFragment from '@/fragments/BatchBeerXmlImportFragment.vue'
+import BatchBrewersFriendImportFragment from '@/fragments/BatchBrewersFriendImportFragment.vue'
 import BatchBrewfatherLinkFragment from '@/fragments/BatchBrewfatherLinkFragment.vue'
+import BatchBrewfatherRefreshFragment from '@/fragments/BatchBrewfatherRefreshFragment.vue'
+import type { BrewersFriendBatchFields, RefreshableFields } from '@brewgraph/core'
 
 interface Props {
   disabled?: boolean
@@ -77,6 +92,9 @@ interface Props {
   canFermentationControl?: boolean
   fermentationControlDisabled?: boolean
   batchId?: string | number
+  brewfatherBatchId?: string
+  /** The batch's own values for the fields a Brewfather refresh may fill. */
+  refreshCurrent?: Partial<RefreshableFields>
 }
 
 withDefaults(defineProps<Props>(), {
@@ -88,7 +106,9 @@ withDefaults(defineProps<Props>(), {
   isArchived: false,
   canFermentationControl: false,
   fermentationControlDisabled: false,
-  batchId: ''
+  batchId: '',
+  brewfatherBatchId: '',
+  refreshCurrent: () => ({})
 })
 
 defineEmits<{
@@ -97,6 +117,8 @@ defineEmits<{
   imported: [batch: unknown]
   linked: [batch: unknown]
   cleared: []
+  'brewers-friend-imported': [fields: BrewersFriendBatchFields]
+  refreshed: [result: { fields: Partial<RefreshableFields>; batch: unknown; yeastSource: unknown }]
 }>()
 </script>
 

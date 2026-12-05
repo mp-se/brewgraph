@@ -58,6 +58,9 @@ def fixture_document() -> dict:
             "name": "Test Batch", "brewDate": "2026-08-01", "style": "Helles",
             "og": 1.048, "fg": 1.009, "abv": 5.1, "volume": 20.0,
             "yeast": "Diamond Lager", "yeastProductId": "lallemand-diamond-lager-yeast",
+            "yeastAttenuationMin": 80.0, "yeastAttenuationMax": 84.0,
+            "yeastTempMin": 10.0, "yeastTempMax": 15.0,
+            "yeastFlocculation": "medium", "yeastType": "lager",
             "notes": None, "recipeCost": None, "costCurrency": None,
             "fermentation": None,
             "gravityReadings": [{
@@ -87,6 +90,40 @@ def test_battery_percent_is_optional_and_preserved(validator, document):
     assert validator.is_valid(document), list(validator.iter_errors(document))
     del reading["batteryPercent"]
     assert validator.is_valid(document), list(validator.iter_errors(document))
+
+
+def test_import_source_is_optional_on_every_reading_kind(validator, document):
+    """A marked reading is accepted, and a document written without the key still is."""
+    batch = document["batches"][0]
+    batch["pressureReadings"] = [{
+        "deviceChipId": None, "pressure": 1.2, "temperature": None, "battery": None,
+        "rssi": None, "runTime": None, "excluded": False, "isAggregate": False,
+        "createdAt": "2026-08-02T00:00:00Z",
+    }]
+    batch["temperatureReadings"] = [{
+        "deviceChipId": None, "temperature": 18.0, "tempType": "beer", "battery": None,
+        "rssi": None, "excluded": False, "isAggregate": False,
+        "createdAt": "2026-08-02T00:00:00Z",
+    }]
+    readings = [batch["gravityReadings"][0], batch["pressureReadings"][0],
+                batch["temperatureReadings"][0]]
+    assert validator.is_valid(document), list(validator.iter_errors(document))
+    for reading in readings:
+        reading["importSource"] = "brewfather"
+    assert validator.is_valid(document), list(validator.iter_errors(document))
+    for reading in readings:
+        reading["importSource"] = 7
+    assert not validator.is_valid(document)
+
+
+def test_velocity_calculated_is_an_optional_boolean_on_gravity_readings(validator, document):
+    """The marker is accepted on a gravity reading, absent is fine, a non-boolean is not."""
+    reading = document["batches"][0]["gravityReadings"][0]
+    assert validator.is_valid(document), list(validator.iter_errors(document))
+    reading["velocityCalculated"] = True
+    assert validator.is_valid(document), list(validator.iter_errors(document))
+    reading["velocityCalculated"] = "yes"
+    assert not validator.is_valid(document)
 
 
 def test_a_human_authored_label_is_allowed(validator, document):

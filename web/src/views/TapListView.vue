@@ -53,7 +53,7 @@
                 class="app-badge app-badge--warning text-dark q-ml-sm"
 
 
-                title="Tap line hasn't been cleaned in over 14 days"
+                :title="`Tap line hasn't been cleaned in over ${config.tapLineCleaningIntervalDays} days`"
               >
                 Cleaning due
               </span>
@@ -164,7 +164,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { global, tapStore, vesselStore, batchStore } from '@/modules/pinia'
+import { config, global, tapStore, vesselStore, batchStore } from '@/modules/pinia'
 import { logDebug } from '@/ui'
 import { useSortableList } from '@/modules/useSortableList'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -212,13 +212,11 @@ function getTappedVessel(tapId) {
   return vesselStore.vesselList.find((v) => v.tapId === tapId) ?? null
 }
 
-const TAP_LINE_INTERVAL_DAYS = 14
-
 function cleaningDue(tap) {
   const lastCleaned = tap.lastCleanedAt || tap.createdAt
   if (!lastCleaned) return false
   const days = (Date.now() - new Date(lastCleaned).getTime()) / 86_400_000
-  return days > TAP_LINE_INTERVAL_DAYS
+  return days > config.tapLineCleaningIntervalDays
 }
 
 function getBatchName(vessel) {

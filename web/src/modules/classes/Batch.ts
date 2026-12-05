@@ -30,6 +30,8 @@ interface BatchParams {
   pressureDeviceId?: string | null
   chamberDeviceId?: string | null
   tempDeviceId?: string | null
+  /** The Brewer's Friend session the batch was imported from; the dashboard row carries it without the notes. */
+  brewersFriendSessionId?: string | null
   brewDate?: string
   style?: string
   brewer?: string
@@ -58,6 +60,12 @@ interface BatchParams {
   fermentationSteps?: string
   yeast?: string
   yeastProductId?: string
+  yeastAttenuationMin?: number | null
+  yeastAttenuationMax?: number | null
+  yeastTempMin?: number | null
+  yeastTempMax?: number | null
+  yeastFlocculation?: string | null
+  yeastType?: string | null
   createdAt?: string
   updatedAt?: string
   status?: string
@@ -72,6 +80,7 @@ export class Batch {
   private _pressureDeviceId: string | null
   private _chamberDeviceId: string | null
   private _tempDeviceId: string | null
+  private _brewersFriendSessionId: string | null
   private _brewDate: string
   private _style: string
   private _brewer: string
@@ -100,6 +109,12 @@ export class Batch {
   private _fermentationSteps: string
   private _yeast: string
   private _yeastProductId: string
+  private _yeastAttenuationMin: number | null
+  private _yeastAttenuationMax: number | null
+  private _yeastTempMin: number | null
+  private _yeastTempMax: number | null
+  private _yeastFlocculation: string | null
+  private _yeastType: string | null
   private _createdAt: string
   private _updatedAt: string
   private _status: string
@@ -113,6 +128,7 @@ export class Batch {
     pressureDeviceId = null,
     chamberDeviceId = null,
     tempDeviceId = null,
+    brewersFriendSessionId = null,
     brewDate = '',
     style = '',
     brewer = '',
@@ -141,6 +157,12 @@ export class Batch {
     fermentationSteps = '',
     yeast = '',
     yeastProductId = '',
+    yeastAttenuationMin = null,
+    yeastAttenuationMax = null,
+    yeastTempMin = null,
+    yeastTempMax = null,
+    yeastFlocculation = null,
+    yeastType = null,
     createdAt = '',
     updatedAt = '',
     status = 'fermenting'
@@ -153,6 +175,7 @@ export class Batch {
     this._pressureDeviceId = pressureDeviceId
     this._chamberDeviceId = chamberDeviceId
     this._tempDeviceId = tempDeviceId
+    this._brewersFriendSessionId = brewersFriendSessionId
     this._brewDate = brewDate
     this._style = style
     this._brewer = brewer
@@ -181,6 +204,12 @@ export class Batch {
     this._fermentationSteps = fermentationSteps ?? ''
     this._yeast = yeast ?? ''
     this._yeastProductId = yeastProductId ?? ''
+    this._yeastAttenuationMin = yeastAttenuationMin ?? null
+    this._yeastAttenuationMax = yeastAttenuationMax ?? null
+    this._yeastTempMin = yeastTempMin ?? null
+    this._yeastTempMax = yeastTempMax ?? null
+    this._yeastFlocculation = yeastFlocculation ?? null
+    this._yeastType = yeastType ?? null
     this._createdAt = createdAt
     this._updatedAt = updatedAt
     this._status = status
@@ -210,6 +239,12 @@ export class Batch {
       b1.notes === b2.notes &&
       b1.yeast === b2.yeast &&
       b1.yeastProductId === b2.yeastProductId &&
+      b1.yeastAttenuationMin === b2.yeastAttenuationMin &&
+      b1.yeastAttenuationMax === b2.yeastAttenuationMax &&
+      b1.yeastTempMin === b2.yeastTempMin &&
+      b1.yeastTempMax === b2.yeastTempMax &&
+      b1.yeastFlocculation === b2.yeastFlocculation &&
+      b1.yeastType === b2.yeastType &&
       b1.fermentationSteps === b2.fermentationSteps
     )
   }
@@ -244,6 +279,12 @@ export class Batch {
       fermentationSteps: (b.fermentationSteps as string) ?? '',
       yeast: (b.yeast as string) ?? '',
       yeastProductId: (b.yeastProductId as string) ?? '',
+      yeastAttenuationMin: (b.yeastAttenuationMin as number | null) ?? null,
+      yeastAttenuationMax: (b.yeastAttenuationMax as number | null) ?? null,
+      yeastTempMin: (b.yeastTempMin as number | null) ?? null,
+      yeastTempMax: (b.yeastTempMax as number | null) ?? null,
+      yeastFlocculation: (b.yeastFlocculation as string | null) ?? null,
+      yeastType: (b.yeastType as string | null) ?? null,
       createdAt: (b.createdAt as string) ?? '',
       updatedAt: (b.updatedAt as string) ?? '',
       status: (b.status as string) ?? 'fermenting'
@@ -255,6 +296,7 @@ export class Batch {
       id: bd.id as string,
       name: bd.name as string,
       acceptIngest: (bd.acceptIngest as boolean) ?? true,
+      brewersFriendSessionId: (bd.brewersFriendSessionId as string | null) ?? null,
       gravityCount: (bd.gravityCount as number) ?? 0,
       pressureCount: (bd.pressureCount as number) ?? 0,
       temperatureCount: (bd.temperatureCount as number) ?? 0,
@@ -285,7 +327,13 @@ export class Batch {
       brewfatherBatchId: this.brewfatherBatchId,
       notes: this.notes,
       yeast: this.yeast,
-      yeastProductId: this.yeastProductId
+      yeastProductId: this.yeastProductId,
+      yeastAttenuationMin: this.yeastAttenuationMin,
+      yeastAttenuationMax: this.yeastAttenuationMax,
+      yeastTempMin: this.yeastTempMin,
+      yeastTempMax: this.yeastTempMax,
+      yeastFlocculation: this.yeastFlocculation,
+      yeastType: this.yeastType
     }
   }
 
@@ -312,6 +360,9 @@ export class Batch {
   }
   get tempDeviceId() {
     return this._tempDeviceId
+  }
+  get brewersFriendSessionId() {
+    return this._brewersFriendSessionId
   }
   get brewDate() {
     return this._brewDate
@@ -404,6 +455,24 @@ export class Batch {
   }
   get yeastProductId() {
     return this._yeastProductId
+  }
+  get yeastAttenuationMin() {
+    return this._yeastAttenuationMin
+  }
+  get yeastAttenuationMax() {
+    return this._yeastAttenuationMax
+  }
+  get yeastTempMin() {
+    return this._yeastTempMin
+  }
+  get yeastTempMax() {
+    return this._yeastTempMax
+  }
+  get yeastFlocculation() {
+    return this._yeastFlocculation
+  }
+  get yeastType() {
+    return this._yeastType
   }
   get createdAt() {
     return this._createdAt
@@ -513,6 +582,24 @@ export class Batch {
   }
   set yeastProductId(v: string) {
     this._yeastProductId = v
+  }
+  set yeastAttenuationMin(v: number | null) {
+    this._yeastAttenuationMin = v
+  }
+  set yeastAttenuationMax(v: number | null) {
+    this._yeastAttenuationMax = v
+  }
+  set yeastTempMin(v: number | null) {
+    this._yeastTempMin = v
+  }
+  set yeastTempMax(v: number | null) {
+    this._yeastTempMax = v
+  }
+  set yeastFlocculation(v: string | null) {
+    this._yeastFlocculation = v
+  }
+  set yeastType(v: string | null) {
+    this._yeastType = v
   }
   set createdAt(v: string) {
     this._createdAt = v

@@ -35,7 +35,7 @@ def kegmon_temperature(payload: dict) -> tuple[Optional[float], Optional[str]]:
         return None, "not a number"
     try:
         value = float(raw)
-    except ValueError:
+    except (ValueError, OverflowError):
         return None, "not a number"
     if not math.isfinite(value):
         return None, "not a finite number"
@@ -82,7 +82,7 @@ class _PourIngestionMixin:
 
     def write_pour(self, tap: Tap, payload: dict) -> Optional[PourEvent]:
         """Apply an authoritative KegMon volume update and optionally record its pour."""
-        event_id = payload.get("eventId") or payload.get("event_id")
+        event_id = payload.get("eventId")
         if event_id:
             existing = self._db.scalars(
                 select(PourEvent).where(PourEvent.tap_id == tap.id, PourEvent.event_id == event_id)

@@ -18,6 +18,7 @@ from core.enums import IngestionErrorReason
 from core.events import notify_clients
 from oss.extensions.tenant import DEFAULT_TENANT_ID
 from oss.jobs.pour_forward import enqueue_forward
+from oss.services.keg_glass_size import apply_glass_size
 from oss.services.ingestion import NoActiveVesselError, UnstorableValueError, kegmon_temperature
 
 from ._shared import IngestContext, _check_device_request_quota, log_dropped_fields
@@ -94,5 +95,8 @@ async def _process_pour(payload: dict, ctx: IngestContext) -> Response:
     ctx.background_tasks.add_task(notify_clients, "vessel", "update",
                                    pour.vessel_id if pour is not None else None,
                                    DEFAULT_TENANT_ID, source="pour")
+    if apply_glass_size(tap, payload):
+        ctx.background_tasks.add_task(notify_clients, "tap", "update", tap.id,
+                                       DEFAULT_TENANT_ID, source="glass_size")
     ctx.background_tasks.add_task(enqueue_forward, tap.id, DEFAULT_TENANT_ID)
     return Response(content="", status_code=200)

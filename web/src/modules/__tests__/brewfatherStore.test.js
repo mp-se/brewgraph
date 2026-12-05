@@ -131,6 +131,99 @@ describe('useBrewfatherStore', () => {
     expect(store.valid).toBe(false)
   })
 
+  describe('getBatchById', () => {
+    it('fetches that one batch by id and maps the raw payload', async () => {
+      const store = useBrewfatherStore()
+      store.valid = true
+      store.batches = [{ brewfatherId: 'stale' }]
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({
+          _id: 'bf2',
+          name: 'Two',
+          recipe: { batchSize: 20, yeasts: [{ name: 'US-05' }] }
+        })
+      })
+
+      const result = await store.getBatchById('bf2')
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'http://localhost:8080/api/brewfather/batch/bf2',
+        expect.objectContaining({ method: 'GET' })
+      )
+      expect(result.error).toBe('')
+      expect(result.source.name).toBe('Two')
+      expect(result.source.volume).toBe(20)
+      expect(result.source.yeasts[0].name).toBe('US-05')
+      // The shared list cache is left as it was.
+      expect(store.batches).toEqual([{ brewfatherId: 'stale' }])
+    })
+
+    it('says Brewfather has no such batch for a 404', async () => {
+      const store = useBrewfatherStore()
+      global.fetch = vi.fn().mockResolvedValueOnce({ ok: false, status: 404 })
+
+      expect(await store.getBatchById('gone')).toEqual({
+        source: null,
+        error: 'Brewfather has no batch with this ID'
+      })
+    })
+
+    it('says the same when the answer is not a batch', async () => {
+      const store = useBrewfatherStore()
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({ error: 'Not found' })
+      })
+
+      const result = await store.getBatchById('gone')
+
+      expect(result.source).toBeNull()
+      expect(result.error).toBe('Brewfather has no batch with this ID')
+    })
+
+    it("returns the server's message for a refused request", async () => {
+      const store = useBrewfatherStore()
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 424,
+        statusText: 'Failed Dependency',
+        json: vi.fn().mockResolvedValueOnce({ message: 'Brewfather keys are not defined, unable to fetch data.' })
+      })
+
+      const result = await store.getBatchById('bf1')
+
+      expect(result).toEqual({
+        source: null,
+        error: 'Brewfather keys are not defined, unable to fetch data.'
+      })
+    })
+
+    it('falls back to the status line when the error has no message', async () => {
+      const store = useBrewfatherStore()
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: vi.fn().mockRejectedValueOnce(new Error('not json'))
+      })
+
+      expect((await store.getBatchById('bf1')).error).toBe('401 Unauthorized')
+    })
+
+    it('reports a network failure', async () => {
+      const store = useBrewfatherStore()
+      global.fetch = vi.fn().mockRejectedValueOnce(new Error('offline'))
+
+      const result = await store.getBatchById('bf1')
+
+      expect(result.source).toBeNull()
+      expect(result.error).toBeTruthy()
+    })
+  })
+
   it('should set cache validity timeout to 5 minutes', async () => {
     const store = useBrewfatherStore()
     global.fetch = vi.fn().mockResolvedValueOnce({

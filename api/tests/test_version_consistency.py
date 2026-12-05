@@ -23,7 +23,7 @@ def test_release_version_is_the_same_everywhere():
     web = json.loads((ROOT / "web" / "package.json").read_text(encoding="utf-8"))
     versions = {
         "api/pyproject.toml": pyproject["project"]["version"],
-        "api/core/config.py": Settings.model_fields["version"].default,
+        "api/core/config.py": Settings.model_fields.get("version").default,
         "web/package.json": web["version"],
     }
     assert len(set(versions.values())) == 1, versions

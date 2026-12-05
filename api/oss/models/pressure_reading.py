@@ -10,7 +10,7 @@ single-tenant and every row carries DEFAULT_TENANT_ID; there is no tenant table 
 from datetime import UTC, datetime
 
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Float, ForeignKey, Identity,
-                        Index, Integer, Uuid)
+                        Index, Integer, String, Uuid)
 from sqlalchemy.orm import mapped_column, relationship
 
 from core.models import Base
@@ -56,6 +56,7 @@ class PressureReading(Base):
     excluded = mapped_column(Boolean, nullable=False, default=False)
     is_aggregate = mapped_column(Boolean, nullable=False, default=False)
     deleted_at = mapped_column(UtcDateTime(), nullable=True, default=None)
+    import_source = mapped_column(String(20), nullable=True)
     created_at = mapped_column(
         UtcDateTime(), nullable=False, default=lambda: datetime.now(UTC)
     )

@@ -7,8 +7,8 @@ COPY display/ ./
 ARG GIT_HASH=unknown
 RUN VITE_APP_BUILD=${GIT_HASH} npm run build
 
-FROM nginx:1.30.6-alpine AS runtime
-RUN apk upgrade --no-cache && apk add --no-cache 'nginx>=1.30.6-r0'
+FROM nginx:1.30.7-alpine AS runtime
+RUN apk upgrade --no-cache && apk add --no-cache 'nginx>=1.30.7-r0'
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY display/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

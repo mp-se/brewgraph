@@ -4,7 +4,7 @@
  */
 
 import { abv, gravityToPlato, tempToF } from '../calculations/units'
-import { MovingAverageFilter, type NumericPoint } from '../calculations/movingAverage'
+import type { NumericPoint } from '../calculations/movingAverage'
 
 export interface GravitySeriesReading {
   created: string | Date
@@ -60,40 +60,11 @@ export function alcoholPoints(
   }))
 }
 
-export function gravityVelocityPoints(readings: GravitySeriesReading[]): {
-  velocity: NumericPoint<string | Date>[]
-  development: NumericPoint<string | Date>[]
-} {
-  const development: NumericPoint<string | Date>[] = []
-  const filter = new MovingAverageFilter(10)
-  const slots: { time: number | null; totalGravity: number; count: number }[] = []
-  let currentSlot = { time: null as number | null, totalGravity: 0, count: 0 }
-
-  for (const reading of withGravity(readings)) {
-    const createdTime = new Date(reading.created).getTime()
-    const gravity = filter.process(reading.gravity)
-    if (!currentSlot.time) currentSlot.time = createdTime
-    if (createdTime - currentSlot.time < 3600 * 1000) {
-      currentSlot.totalGravity += gravity
-      currentSlot.count++
-    } else {
-      slots.push(currentSlot)
-      currentSlot = { time: null, totalGravity: 0, count: 0 }
-    }
-    if (reading.velocity !== null && reading.velocity !== undefined) {
-      development.push({ x: new Date(reading.created), y: reading.velocity })
-    }
-  }
-  if (currentSlot.count > 0) slots.push(currentSlot)
-
-  const velocity: NumericPoint<string | Date>[] = []
-  for (let index = 1; index < slots.length; index++) {
-    const previous = slots[index - 1]
-    const current = slots[index]
-    velocity.push({
-      x: new Date(current.time as number),
-      y: (current.totalGravity / current.count - previous.totalGravity / previous.count) * 24 * 1000
-    })
-  }
-  return { velocity, development }
+/** The stored velocity of each reading that carries one (reported or calculated by the server). */
+export function gravityVelocityPoints(
+  readings: GravitySeriesReading[]
+): NumericPoint<string | Date>[] {
+  return readings
+    .filter((reading) => reading.velocity !== null && reading.velocity !== undefined)
+    .map((reading) => ({ x: new Date(reading.created), y: reading.velocity as number }))
 }

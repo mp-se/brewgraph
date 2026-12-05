@@ -8,6 +8,7 @@
 # See LICENSE for details.
 
 """Pressure ingestion use case — PressureMon readings."""
+import math
 from datetime import UTC, datetime
 from typing import Optional
 
@@ -66,7 +67,8 @@ class _PressureIngestionMixin:
                 pressure2 = quantise(pressure2 * 100, "pressure")
             elif pressure_unit.upper() == "PSI":
                 pressure2 = quantise(pressure2 * 6.89476, "pressure")
-            _finite(pressure2, "pressure2")
+            if not math.isfinite(pressure2):
+                pressure2 = None
 
         reading = _IngestedPressureReading(
             pressure2=pressure2,

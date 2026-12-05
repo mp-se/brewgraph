@@ -11,10 +11,10 @@
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, List, Literal, Optional
 
 from pydantic import (BaseModel, ConfigDict, Field, computed_field,
-                       field_serializer, field_validator)
+                       field_serializer, field_validator, model_validator)
 
 from core.enums import BatchStatus
 from oss.precision import quantise, quantised
@@ -23,6 +23,12 @@ from oss.schemas.batch_dry_hop import BatchDryHopCreate, BatchDryHopResponse  # 
 
 if TYPE_CHECKING:
     from oss.services.chamber_status import ChamberResolution
+
+
+YeastFlocculation = Literal["low", "medium", "high", "very_high"]
+YeastType = Literal[
+    "ale", "lager", "wheat", "kveik", "brett", "lactic", "mixed", "wine", "champagne", "other"
+]
 
 
 class BatchBase(BaseModel):
@@ -53,6 +59,12 @@ class BatchBase(BaseModel):
     notes: Optional[str] = Field(default=None)
     yeast: Optional[str] = Field(default=None, max_length=100)
     yeast_product_id: Optional[str] = Field(default=None, max_length=64)
+    yeast_attenuation_min: Optional[float] = Field(default=None, ge=0, le=100)
+    yeast_attenuation_max: Optional[float] = Field(default=None, ge=0, le=100)
+    yeast_temp_min: Optional[float] = Field(default=None)
+    yeast_temp_max: Optional[float] = Field(default=None)
+    yeast_flocculation: Optional[YeastFlocculation] = Field(default=None)
+    yeast_type: Optional[YeastType] = Field(default=None)
     gravity_device_id: Optional[uuid.UUID] = Field(default=None)
     pressure_device_id: Optional[uuid.UUID] = Field(default=None)
     temp_device_id: Optional[uuid.UUID] = Field(default=None)
@@ -63,6 +75,17 @@ class BatchBase(BaseModel):
     _quantise_gravity = quantised("og", "fg", quantity="gravity")
     _quantise_abv = quantised("abv", quantity="percent")
     _quantise_volume = quantised("volume", quantity="volume")
+
+    @model_validator(mode="after")
+    def _validate_yeast_profile_ranges(self) -> "BatchBase":
+        """Each yeast profile range has its minimum at or below its maximum."""
+        for low, high in (
+            (self.yeast_attenuation_min, self.yeast_attenuation_max),
+            (self.yeast_temp_min, self.yeast_temp_max),
+        ):
+            if low is not None and high is not None and low > high:
+                raise ValueError("yeast profile minimum must not exceed its maximum")
+        return self
 
     @field_serializer("recipe_cost")
     def serialize_recipe_cost(self, value: Optional[Decimal]) -> Optional[float]:

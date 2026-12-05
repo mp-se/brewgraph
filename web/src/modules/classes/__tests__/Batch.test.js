@@ -147,6 +147,12 @@ describe('Batch - Data Class', () => {
   })
 
   describe('fromDashboardJson', () => {
+    it('carries the imported Brewer\'s Friend session id of the row, null when absent', () => {
+      expect(Batch.fromDashboardJson({ id: 'a', name: 'A', brewersFriendSessionId: '77' }).brewersFriendSessionId).toBe('77')
+      expect(Batch.fromDashboardJson({ id: 'b', name: 'B' }).brewersFriendSessionId).toBeNull()
+      expect(Batch.fromJson({ id: 'c', name: 'C' }).brewersFriendSessionId).toBeNull()
+    })
+
     it('should create a Batch from dashboard projection', () => {
       const bd = {
         id: 'd1',
@@ -291,5 +297,36 @@ describe('Batch - Data Class', () => {
       expect(batch.og).toBe(1.06)
       expect(batch.gravityCount).toBe(15)
     })
+  })
+})
+
+describe('Batch - yeast profile', () => {
+  const profile = {
+    yeastAttenuationMin: 78,
+    yeastAttenuationMax: 82,
+    yeastTempMin: 15,
+    yeastTempMax: 22,
+    yeastFlocculation: 'medium',
+    yeastType: 'ale'
+  }
+
+  it('is empty by default', () => {
+    const batch = new Batch()
+    expect(batch.yeastAttenuationMin).toBeNull()
+    expect(batch.yeastType).toBeNull()
+    expect(batch.toJson()).toMatchObject({ yeastFlocculation: null, yeastTempMax: null })
+  })
+
+  it('round-trips through fromJson and toJson', () => {
+    const batch = Batch.fromJson({ id: 'b1', name: 'X', ...profile })
+    expect(batch.toJson()).toMatchObject(profile)
+  })
+
+  it('takes part in compare', () => {
+    const a = Batch.fromJson({ id: 'b1', name: 'X', ...profile })
+    const b = Batch.fromJson({ id: 'b1', name: 'X', ...profile })
+    expect(Batch.compare(a, b)).toBe(true)
+    b.yeastTempMin = 10
+    expect(Batch.compare(a, b)).toBe(false)
   })
 })

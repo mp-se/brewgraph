@@ -316,6 +316,32 @@ describe('useBatchStore', () => {
     })
   })
 
+  describe('patchBatchFields Action', () => {
+    it('sends exactly the given fields in one PATCH', async () => {
+      const store = useBatchStore()
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        status: 200,
+        json: vi.fn().mockResolvedValueOnce({ id: 'b1', style: 'IPA' })
+      })
+
+      const result = await store.patchBatchFields('b1', { style: 'IPA' })
+
+      expect(result).toBeTruthy()
+      expect(global.fetch).toHaveBeenCalledTimes(1)
+      expect(global.fetch).toHaveBeenCalledWith(
+        'http://localhost:8080/api/batches/b1',
+        expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ style: 'IPA' }) })
+      )
+    })
+
+    it('returns null when the write is refused', async () => {
+      const store = useBatchStore()
+      global.fetch = vi.fn().mockResolvedValueOnce({ status: 422 })
+
+      expect(await store.patchBatchFields('b1', { ibu: -1 })).toBeNull()
+    })
+  })
+
   describe('addBatch Action', () => {
     it('should add new batch successfully', async () => {
       const store = useBatchStore()

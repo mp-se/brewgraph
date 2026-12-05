@@ -63,6 +63,14 @@ class Batch(Base):
     yeast_manufacturing_date = mapped_column(Date, nullable=True, default=None)
     yeast_best_before_date = mapped_column(Date, nullable=True, default=None)
     yeast_generation = mapped_column(Integer, nullable=True, default=None)
+    # The batch's own yeast profile: percent attenuation, canonical Celsius, and the
+    # yeast library's flocculation and type vocabulary.
+    yeast_attenuation_min = mapped_column(Float, nullable=True, default=None)
+    yeast_attenuation_max = mapped_column(Float, nullable=True, default=None)
+    yeast_temp_min = mapped_column(Float, nullable=True, default=None)
+    yeast_temp_max = mapped_column(Float, nullable=True, default=None)
+    yeast_flocculation = mapped_column(String(10), nullable=True, default=None)
+    yeast_type = mapped_column(String(10), nullable=True, default=None)
     gravity_device_id = mapped_column(
         Uuid(as_uuid=True), ForeignKey("device.id"), nullable=True, default=None
     )

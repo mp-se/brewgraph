@@ -79,14 +79,8 @@ export function mapChamberData(gList: GravitySeriesReading[]): ChartPoint[] {
   return result
 }
 
-/**
- * Gravity velocity (points/24h) from hourly-averaged slots, plus the raw
- * device-reported velocity series ("development").
- */
-export function mapGravityVelocityData(gList: GravitySeriesReading[]): {
-  velocity: ChartPoint[]
-  development: ChartPoint[]
-} {
+/** Stored gravity velocity (points/day), drawn only through readings that carry one. */
+export function mapGravityVelocityData(gList: GravitySeriesReading[]): ChartPoint[] {
   return gravityVelocityPoints(gList)
 }
 

@@ -98,6 +98,8 @@ class DashboardBatchBase(BaseModel):
     current_pressure: Optional[float] = None
     current_temp: Optional[float] = None
     temp_device_id: Optional[uuid.UUID] = None
+    # The Brewer's Friend session the batch was imported from, read from its notes.
+    brewers_friend_session_id: Optional[str] = None
     gravity_count: int = 0
     pressure_count: int = 0
     predictions: List[PredictionResponse] = []

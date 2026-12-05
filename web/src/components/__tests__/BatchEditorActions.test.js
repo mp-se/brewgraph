@@ -19,7 +19,8 @@ function mountActions(props = {}) {
         'router-link': { template: '<a><slot /></a>' },
         'q-icon': true,
         BatchBeerXmlImportFragment: true,
-        BatchBrewfatherLinkFragment: true
+        BatchBrewfatherLinkFragment: true,
+        BatchBrewfatherRefreshFragment: true
       }
     }
   })
@@ -46,6 +47,16 @@ describe('BatchEditorActions', () => {
     const labels = archived.findAll('button').map(button => button.text().trim())
     expect(labels).toContain('Un-archive')
     expect(labels).not.toContain('Archive')
+  })
+
+  it('offers Refresh from Brewfather only on a saved, active batch with a Brewfather batch ID', () => {
+    const refresh = (props) =>
+      mountActions({ batchName: 'T', batchId: 'b1', ...props })
+        .html().includes('batch-brewfather-refresh-fragment-stub')
+    expect(refresh({ brewfatherBatchId: 'bf1' })).toBe(true)
+    expect(refresh({ brewfatherBatchId: '' })).toBe(false)
+    expect(refresh({ brewfatherBatchId: 'bf1', isNew: true })).toBe(false)
+    expect(refresh({ brewfatherBatchId: 'bf1', isArchived: true })).toBe(false)
   })
 
   it('keeps Save and Cancel in the primary group and everything else in the labelled secondary group', () => {

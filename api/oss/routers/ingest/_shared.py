@@ -91,8 +91,8 @@ _INGEST_ENDPOINTS = [
     {
         "device": "kegmon",
         "path": "",
-        "note": "Server only — the firmware adds /ingest/kegmon and /ingest/kegmon/beer; "
-                "token per tap in the body",
+        "note": "For KegMon and KegMon 2 firmware. Server only — the firmware adds "
+                "/ingest/kegmon and /ingest/kegmon/beer; token per tap in the body",
     },
     {"device": "chamber", "path": "/ingest/chamber", "note": "token in body"},
     {

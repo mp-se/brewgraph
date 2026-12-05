@@ -48,8 +48,7 @@ services:
       - TRUST_PROXY_HEADERS=true  # Safe here: nginx sets X-Real-IP from $remote_addr; only private-range peers are believed (TRUSTED_PROXIES)
       - BREWFATHER_USER_KEY=${BREWFATHER_USER_KEY:-}
       - BREWFATHER_API_KEY=${BREWFATHER_API_KEY:-}
-      # - BREWERS_FRIEND_USER_KEY=${BREWERS_FRIEND_USER_KEY:-} # Future integration not yet implemented
-      # - BREWERS_FRIEND_API_KEY=${BREWERS_FRIEND_API_KEY:-} # Future integration not yet implemented
+      - BREWERS_FRIEND_API_KEY=${BREWERS_FRIEND_API_KEY:-}
     volumes:
       - brewgraph-data:/data
       - brewgraph-logs:/app/log

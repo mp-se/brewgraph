@@ -709,6 +709,15 @@ def test_kegmon_retried_pour_is_one_event(app_client):
     assert len(_pours(app_client, vessel_id)) == 1
 
 
+def test_kegmon_snake_case_event_id_does_not_dedupe(app_client):
+    """An `event_id` key is ignored: the same value sent twice records two pours."""
+    tap, vessel_id = _kegmon_setup(app_client)
+    pour = {"token": tap["token"], "maxVolume": 20.0, "pour": 0.5, "event_id": "e1"}
+    assert app_client.post("/ingest/kegmon", json={**pour, "volume": 15.0}).status_code == 200
+    assert app_client.post("/ingest/kegmon", json={**pour, "volume": 14.5}).status_code == 200
+    assert len(_pours(app_client, vessel_id)) == 2
+
+
 def test_kegmon_pour_without_event_id_needs_a_lower_volume(app_client):
     """Without an event id a pour is recorded only when the level moved down."""
     tap, vessel_id = _kegmon_setup(app_client)

@@ -46,6 +46,7 @@ class TenantSettingsBase(BaseModel):
         default=None,
         pattern=r"^#[0-9A-Fa-f]{6}$",
     )
+    tap_line_cleaning_interval_days: int = Field(default=45, ge=7, le=365)
 
 
 class TenantSettingsCreate(TenantSettingsBase):
@@ -61,11 +62,13 @@ class TenantSettingsResponse(TenantSettingsBase):
 
     `precision` is read-only metadata sourced from `oss.precision.DECIMALS` at
     response time -- it is never present on `TenantSettingsBase`/`*Update`, so
-    it cannot be PATCHed.
+    it cannot be PATCHed. `brewers_friend_configured` is likewise read-only: whether the server
+    has a Brewer's Friend key (the key itself is never sent).
     """
     id: uuid.UUID
     backup_source_id: uuid.UUID
     precision: Dict[str, int] = Field(default_factory=dict)
+    brewers_friend_configured: bool = False
 
 
 # ---------------------------------------------------------------------------

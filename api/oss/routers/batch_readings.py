@@ -159,6 +159,7 @@ async def create_gravity_reading(
     logger.info("Endpoint POST /batches/%s/gravity", batch_id)
     body.batch_id = batch_id
     body.device_id = None
+    body.velocity_calculated = False
     if body.created_at is None:
         body.created_at = datetime.now(UTC)
     reading = gravity_service.create(body)

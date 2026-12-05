@@ -60,4 +60,25 @@ describe('SupportView', () => {
     expect(wrapper.text()).toContain('Log status')
     expect(wrapper.text()).toContain('2020')
   })
+
+  it('shows the log status when entries exist', async () => {
+    const wrapper = mount(SupportView)
+    await flushPromises()
+
+    expect(wrapper.find('pre').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('No log status')
+  })
+
+  it('shows "No log status" when the log is empty', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ log: [] })
+    })
+    const wrapper = mount(SupportView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No log status')
+    expect(wrapper.find('pre').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('{}')
+  })
 })

@@ -15,7 +15,8 @@
     <p class="text-h6">Support</p>
     <hr />
     <p class="text-subtitle2">Log status</p>
-    <pre>{{ JSON.stringify(logData, null, 2) }}</pre>
+    <pre v-if="Object.keys(logData).length">{{ JSON.stringify(logData, null, 2) }}</pre>
+    <p v-else>No log status</p>
   </div>
 </template>
 

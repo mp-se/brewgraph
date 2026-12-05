@@ -1,0 +1,56 @@
+{
+  "description": "Known answers of the gravity velocity rule, in points per day. Each sample is a reading of one device, `hoursAgo` before the reading the velocity is calculated for; `excluded`, `deleted` and `batch` (default a) describe how it is stored. A reading counts only when it is live, not excluded and has a gravity; the batch does not matter. `expected` is null when there is no velocity.",
+  "cases": [
+    { "name": "falling", "samples": [{ "hoursAgo": 16, "gravity": 1.05 }, { "hoursAgo": 0, "gravity": 1.04 }], "expected": -15 },
+    { "name": "flat", "samples": [{ "hoursAgo": 10, "gravity": 1.045 }, { "hoursAgo": 0, "gravity": 1.045 }], "expected": 0 },
+    { "name": "rising", "samples": [{ "hoursAgo": 8, "gravity": 1.04 }, { "hoursAgo": 0, "gravity": 1.042 }], "expected": 6 },
+    {
+      "name": "gap between the buckets",
+      "samples": [
+        { "hoursAgo": 10, "gravity": 1.05 }, { "hoursAgo": 8, "gravity": 1.048 },
+        { "hoursAgo": 5, "gravity": 1.045 },
+        { "hoursAgo": 2, "gravity": 1.04 }, { "hoursAgo": 0, "gravity": 1.038 }
+      ],
+      "expected": -30
+    },
+    { "name": "span just under 5 h", "samples": [{ "hoursAgo": 4.9, "gravity": 1.05 }, { "hoursAgo": 0, "gravity": 1.04 }], "expected": null },
+    { "name": "span of exactly 5 h", "samples": [{ "hoursAgo": 5, "gravity": 1.05 }, { "hoursAgo": 0, "gravity": 1.04 }], "expected": -48 },
+    { "name": "single reading", "samples": [{ "hoursAgo": 0, "gravity": 1.04 }], "expected": null },
+    {
+      "name": "uneven intervals use real timestamps",
+      "samples": [
+        { "hoursAgo": 10, "gravity": 1.05 }, { "hoursAgo": 9.9, "gravity": 1.05 }, { "hoursAgo": 9.8, "gravity": 1.05 },
+        { "hoursAgo": 0, "gravity": 1.04 }
+      ],
+      "expected": -24.242424242424242
+    },
+    {
+      "name": "excluded readings are ignored",
+      "samples": [
+        { "hoursAgo": 10, "gravity": 1.05 }, { "hoursAgo": 9, "gravity": 1.0, "excluded": true },
+        { "hoursAgo": 0, "gravity": 1.04 }
+      ],
+      "expected": -24
+    },
+    {
+      "name": "deleted readings are ignored",
+      "samples": [
+        { "hoursAgo": 10, "gravity": 1.05 }, { "hoursAgo": 9, "gravity": 1.0, "deleted": true },
+        { "hoursAgo": 0, "gravity": 1.04 }
+      ],
+      "expected": -24
+    },
+    {
+      "name": "readings of another batch count",
+      "samples": [{ "hoursAgo": 10, "gravity": 1.05, "batch": "b" }, { "hoursAgo": 0, "gravity": 1.04, "batch": "a" }],
+      "expected": -24
+    },
+    { "name": "readings without gravity are ignored", "samples": [{ "hoursAgo": 10, "gravity": null }, { "hoursAgo": 0, "gravity": 1.04 }], "expected": null },
+    { "name": "readings older than 16 h are outside the window", "samples": [{ "hoursAgo": 20, "gravity": 1.06 }, { "hoursAgo": 0, "gravity": 1.04 }], "expected": null },
+    {
+      "name": "readings after the reading are outside the window",
+      "samples": [{ "hoursAgo": 10, "gravity": 1.05 }, { "hoursAgo": 0, "gravity": 1.04 }, { "hoursAgo": -1, "gravity": 1.0 }],
+      "expected": -24
+    }
+  ]
+}

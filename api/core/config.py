@@ -62,7 +62,7 @@ def api_key_setting(name: str = "API_KEY") -> str:
 
 class Settings(BaseSettings):
     """Application settings and configuration parameters."""
-    version: str = "0.9.6"
+    version: str = "0.9.7"
     app_name: str = "BrewGraph API"
     redis_host: str = config("REDIS_HOST", cast=str, default="localhost")
     # Optional Redis AUTH password; empty (default) connects without auth.
@@ -128,7 +128,6 @@ class Settings(BaseSettings):
     brewfather_api_key: SecretStr = config("BREWFATHER_API_KEY", cast=str, default="")
     brewfather_user_key: SecretStr = config("BREWFATHER_USER_KEY", cast=str, default="")
     brewers_friend_api_key: SecretStr = config("BREWERS_FRIEND_API_KEY", cast=str, default="")
-    brewers_friend_user_key: SecretStr = config("BREWERS_FRIEND_USER_KEY", cast=str, default="")
 
 
 @lru_cache

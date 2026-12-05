@@ -23,9 +23,13 @@ export const useConfigStore = defineStore('config', {
     volumeFormat: '',
     // One of the fixed tap list logo keys, or null for no logo.
     tapListLogo: null as string | null,
+    // Days after which a tap line is due for cleaning (7..365).
+    tapLineCleaningIntervalDays: 45,
     // Read-only decimal-precision metadata sourced from GET /tenant/settings'
     // `precision` field (api/oss/precision.py DECIMALS) -- never PATCHed back.
-    precision: {} as Record<string, number>
+    precision: {} as Record<string, number>,
+    // Read-only: whether the server has a BREWERS_FRIEND_API_KEY (the key itself is never sent).
+    brewersFriendConfigured: false
   }),
   getters: {
     tempUnit(): string {
@@ -73,12 +77,14 @@ export const useConfigStore = defineStore('config', {
         const json = await res.json()
         this.id = json.id
         this.precision = (json.precision as Record<string, number>) ?? {}
+        this.brewersFriendConfigured = json.brewersFriendConfigured === true
         const volumeMap: Record<string, string> = { metric: 'metric', us: 'US', uk: 'UK' }
         this.temperatureFormat = (json.temperatureFormat as string).toUpperCase()
         this.pressureFormat = (json.pressureFormat as string).toUpperCase()
         this.gravityFormat = (json.gravityFormat as string).toUpperCase()
         this.volumeFormat = volumeMap[(json.volumeFormat as string).toLowerCase()] ?? json.volumeFormat
         this.tapListLogo = (json.tapListLogo as string | null) ?? null
+        this.tapLineCleaningIntervalDays = (json.tapLineCleaningIntervalDays as number) ?? 45
         saveConfigState()
         return true
       } catch (err) {
@@ -99,7 +105,8 @@ export const useConfigStore = defineStore('config', {
           pressureFormat: this.pressureFormat.toLowerCase(),
           gravityFormat: this.gravityFormat.toLowerCase(),
           volumeFormat: this.volumeFormat.toLowerCase(),
-          tapListLogo: this.tapListLogo
+          tapListLogo: this.tapListLogo,
+          tapLineCleaningIntervalDays: this.tapLineCleaningIntervalDays
         },
         { okStatuses: [200] }
       )

@@ -31,7 +31,7 @@ body { margin: 0; }
   /* The header is a primary-coloured bar, like the web UI's navbar. */
   --display-header-bg: var(--display-primary);
   --display-header-text: #fff;
-  --display-header-sub: rgba(255, 255, 255, 0.75);
+  --display-header-sub: #fff;
 
   min-height: 100vh;
   background: var(--display-bg);

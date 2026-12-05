@@ -91,6 +91,7 @@
         "runTime": { "$ref": "#/$defs/nullableNumber" },
         "excluded": { "type": "boolean" },
         "isAggregate": { "type": "boolean" },
+        "importSource": { "$ref": "#/$defs/nullableString" },
         "createdAt": { "$ref": "#/$defs/nullableString" }
       }
     },
@@ -104,7 +105,8 @@
         "gravity": { "$ref": "#/$defs/nullableNumber" },
         "reportedGravity": { "$ref": "#/$defs/nullableNumber" },
         "angle": { "$ref": "#/$defs/nullableNumber" },
-        "velocity": { "$ref": "#/$defs/nullableNumber" }
+        "velocity": { "$ref": "#/$defs/nullableNumber" },
+        "velocityCalculated": { "type": "boolean" }
       }
     },
 
@@ -138,6 +140,7 @@
         "rssi": { "$ref": "#/$defs/nullableNumber" },
         "excluded": { "type": "boolean" },
         "isAggregate": { "type": "boolean" },
+        "importSource": { "$ref": "#/$defs/nullableString" },
         "createdAt": { "$ref": "#/$defs/nullableString" }
       }
     },
@@ -200,6 +203,12 @@
         "volume",
         "yeast",
         "yeastProductId",
+        "yeastAttenuationMin",
+        "yeastAttenuationMax",
+        "yeastTempMin",
+        "yeastTempMax",
+        "yeastFlocculation",
+        "yeastType",
         "notes",
         "recipeCost",
         "costCurrency",
@@ -220,6 +229,12 @@
         "volume": { "$ref": "#/$defs/nullableNumber" },
         "yeast": { "$ref": "#/$defs/nullableString" },
         "yeastProductId": { "$ref": "#/$defs/nullableString" },
+        "yeastAttenuationMin": { "$ref": "#/$defs/nullableNumber" },
+        "yeastAttenuationMax": { "$ref": "#/$defs/nullableNumber" },
+        "yeastTempMin": { "$ref": "#/$defs/nullableNumber" },
+        "yeastTempMax": { "$ref": "#/$defs/nullableNumber" },
+        "yeastFlocculation": { "$ref": "#/$defs/nullableString" },
+        "yeastType": { "$ref": "#/$defs/nullableString" },
         "notes": { "$ref": "#/$defs/nullableString" },
         "recipeCost": { "$ref": "#/$defs/nullableNumber" },
         "costCurrency": { "$ref": "#/$defs/nullableString" },

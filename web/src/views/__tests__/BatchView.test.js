@@ -15,6 +15,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { reactive, ref } from 'vue'
 import BatchView from '../BatchView.vue'
 import { Batch } from '@/modules/classes'
+import { mapBrewersFriendSession } from '@brewgraph/core'
+import fullSession from '@/core/integrations/fixtures/brewersFriend/brewsession_detail_ready_to_drink_5.json'
+import planningSession from '@/core/integrations/fixtures/brewersFriend/brewsession_detail_planning_1.json'
 
 import routerMock from '@/modules/router'
 
@@ -46,12 +49,14 @@ const piniaMocks = vi.hoisted(() => ({
     updateBatch: vi.fn(),
     deleteFermentationSteps: vi.fn(),
     archiveBatch: vi.fn(),
-    unarchiveBatch: vi.fn()
+    unarchiveBatch: vi.fn(),
+    patchBatchFields: vi.fn()
   },
   brewfatherStore: {
     getBatchList: vi.fn(),
     batches: []
   },
+  dashboardStore: { batches: [] },
   configStore: {
     config: {
       brewfatherEnabled: false,
@@ -97,6 +102,7 @@ vi.mock('@/modules/pinia', () => ({
   batchStore: piniaMocks.batchStore,
   brewfatherStore: piniaMocks.brewfatherStore,
   configStore: piniaMocks.configStore,
+  dashboardStore: piniaMocks.dashboardStore,
   config: piniaMocks.configStore.config,
   vesselStore: { vesselList: [], getVesselList: vi.fn().mockResolvedValue([]) },
   batchNoteStore: { notes: [], getNotes: vi.fn().mockResolvedValue([]), addNote: vi.fn(), updateNote: vi.fn(), deleteNote: vi.fn() },
@@ -597,6 +603,51 @@ describe('BatchView', () => {
       expect(wrapper.vm.stagedDryHops).toHaveLength(1)
     })
 
+    it('stores the first BeerXML yeast with its profile and appends the others to the notes', async () => {
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch = new Batch({ name: 'Before' })
+
+      wrapper.vm.applyBeerXmlImport({
+        notes: 'Recipe notes',
+        yeasts: [
+          { name: 'Diamond Lager', laboratory: 'Lallemand', attenuation: 82, minTemp: 10, maxTemp: 15,
+            flocculation: 'Very High', type: 'Lager' },
+          { name: 'Brett C', laboratory: 'Omega', amount: 5, unit: 'g' }
+        ]
+      })
+
+      expect(wrapper.vm.batch).toMatchObject({
+        yeast: 'Diamond Lager', yeastProductId: '', yeastAttenuationMin: 82, yeastAttenuationMax: 82,
+        yeastTempMin: 10, yeastTempMax: 15, yeastFlocculation: 'very_high', yeastType: 'lager'
+      })
+      expect(wrapper.vm.batch.notes).toBe('Recipe notes\nAdditional yeast: Brett C (Omega, 5 g)')
+      expect(wrapper.vm.yeastSource).toEqual({
+        manufacturer: 'Lallemand', productId: '', name: 'Diamond Lager'
+      })
+    })
+
+    it('fills the profile from a Brewfather batch and passes the source to the selector', async () => {
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch = new Batch({ name: 'Before' })
+
+      wrapper.vm.applyBrewfatherLink({
+        brewfatherId: 'bf1', name: 'Lager', brewDate: '2026-01-01', brewer: 'M', style: 'Helles',
+        ebc: 5, abv: 5, ibu: 20, og: 1.05, fg: 1.01, carbonation: 2.4, volume: 20,
+        yeastName: 'Diamond Lager', yeastProductId: '',
+        yeasts: [{ name: 'Diamond Lager', laboratory: 'Lallemand (LalBrew)', productId: '', attenuation: 80,
+          minTemp: 10, maxTemp: 14, flocculation: 'High', type: 'Lager' }],
+        fermentationSteps: []
+      })
+
+      expect(wrapper.vm.batch).toMatchObject({
+        yeast: 'Diamond Lager', yeastProductId: '', yeastAttenuationMax: 80, yeastTempMax: 14,
+        yeastFlocculation: 'high', yeastType: 'lager'
+      })
+      expect(wrapper.vm.yeastSource.manufacturer).toBe('Lallemand (LalBrew)')
+    })
+
     it('ignores empty and zero-valued optional BeerXML fields', async () => {
       const wrapper = mountWrapper()
       await flushPromises()
@@ -663,6 +714,142 @@ describe('BatchView', () => {
 
     expect(wrapper.vm.batch).toBeNull()
     expect(piniaMocks.global.messageError).toBe('Failed to load batch missing-batch')
+  })
+
+  describe("Brewer's Friend import", () => {
+    const fields = {
+      name: 'Example Pale Ale',
+      style: 'American Pale Ale',
+      volume: 20.8,
+      ebc: 12.3,
+      ibu: 38,
+      og: 1.054,
+      fg: 1.012,
+      brewDate: '2026-11-20',
+      notes: "Imported from Brewer's Friend session 1000001\nBatch code: 2026-001",
+      sessionId: '1000001'
+    }
+
+    it('fills the form, leaves the yeast alone and says Brewer\'s Friend has none', async () => {
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch.yeast = 'Chosen yeast'
+      wrapper.vm.applyBrewersFriendImport(fields)
+      await flushPromises()
+
+      expect(wrapper.vm.batch).toMatchObject({
+        name: 'Example Pale Ale',
+        style: 'American Pale Ale',
+        volume: 20.8,
+        ebc: 12,
+        ibu: 38,
+        og: 1.054,
+        fg: 1.012,
+        brewDate: '2026-11-20',
+        yeast: 'Chosen yeast',
+        notes: fields.notes
+      })
+      expect(wrapper.get('[data-testid="import-yeast-notice"]').text()).toBe(
+        "Brewer's Friend does not provide yeast. Choose the yeast yourself."
+      )
+      expect(wrapper.find('[data-testid="import-duplicate-warning"]').exists()).toBe(false)
+    })
+
+    it('warns, without blocking, when a held batch was imported from the same session', async () => {
+      piniaMocks.batchStore.batchList = [
+        new Batch({ id: 'held', name: 'Earlier import', notes: fields.notes })
+      ]
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.applyBrewersFriendImport(fields)
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="import-duplicate-warning"]').text()).toBe(
+        'You have already imported this brew session as Earlier import. Saving creates another batch.'
+      )
+    })
+
+    describe('saving an import', () => {
+      const saveImported = async (importFields) => {
+        const created = new Batch({ id: 'new-1', name: 'Example Pale Ale' })
+        piniaMocks.batchStore.addBatch.mockResolvedValue(created)
+        const wrapper = mountWrapper()
+        await flushPromises()
+        wrapper.vm.applyBrewersFriendImport(importFields)
+        await wrapper.vm.save()
+        return wrapper
+      }
+
+      it('saves a full captured session with its target values and makes no further update', async () => {
+        await saveImported(mapBrewersFriendSession(fullSession.brewSession))
+
+        const [saved] = piniaMocks.batchStore.addBatch.mock.calls[0]
+        expect(saved).toMatchObject({
+          name: 'Sample Pale Ale',
+          style: 'American Pale Ale',
+          volume: 24.6,
+          ebc: 16,
+          ibu: 40,
+          og: 1.055,
+          fg: 1.013,
+          brewDate: '2026-01-15',
+          notes: "Imported from Brewer's Friend session 1\nBatch code: SAMPLE001"
+        })
+        expect(piniaMocks.batchStore.patchBatchFields).not.toHaveBeenCalled()
+        expect(piniaMocks.global.messageError).toBe('')
+      })
+
+      it('saves a planning session (null recipe) as a batch with only a name and makes no update', async () => {
+        const planningFields = mapBrewersFriendSession(planningSession.brewSession)
+        const wrapper = await saveImported(planningFields)
+
+        const [saved] = piniaMocks.batchStore.addBatch.mock.calls[0]
+        expect(saved).toMatchObject({
+          name: 'Sample Pale Ale',
+          style: '',
+          brewDate: '2026-01-15',
+          notes: "Imported from Brewer's Friend session 1\nBatch code: SAMPLE001"
+        })
+        for (const field of ['volume', 'ebc', 'ibu', 'og', 'fg']) {
+          expect(saved[field]).toBeNull()
+        }
+        expect(piniaMocks.batchStore.patchBatchFields).not.toHaveBeenCalled()
+        expect(wrapper.get('[data-testid="import-yeast-notice"]').text()).toBe(
+          "Brewer's Friend does not provide yeast. Choose the yeast yourself."
+        )
+        expect(piniaMocks.global.messageError).toBe('')
+      })
+    })
+
+    it('warns after a reload when the app holds only dashboard rows without notes', async () => {
+      piniaMocks.batchStore.batchList = []
+      piniaMocks.dashboardStore.batches = [
+        { id: 'row-1', name: 'Imported earlier', brewersFriendSessionId: '1000001' },
+        { id: 'row-2', name: 'Unrelated', brewersFriendSessionId: null }
+      ]
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.applyBrewersFriendImport(fields)
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="import-duplicate-warning"]').text()).toBe(
+        'You have already imported this brew session as Imported earlier. Saving creates another batch.'
+      )
+      piniaMocks.dashboardStore.batches = []
+    })
+
+    it('does not warn about the batch being edited itself', async () => {
+      const held = new Batch({ id: 'held', name: 'Earlier import', notes: fields.notes })
+      piniaMocks.batchStore.batchList = [held]
+      piniaMocks.batchStore.getBatch.mockResolvedValue(held)
+      routerMock.currentRoute.value.params.id = 'held'
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.applyBrewersFriendImport(fields)
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="import-duplicate-warning"]').exists()).toBe(false)
+    })
   })
 
   describe('Device assignment synchronization', () => {
@@ -756,6 +943,37 @@ describe('BatchView', () => {
       wrapper.vm.batch.brewfatherBatchId = 'bf1'
       wrapper.vm.clearBrewfatherLink()
       expect(wrapper.vm.batch.brewfatherBatchId).toBe('')
+    })
+
+    it('takes a refresh from Brewfather into the editor and its saved baseline', async () => {
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch = new Batch({ id: 1, name: 'B1', style: '' })
+      wrapper.vm.batchSaved = new Batch({ id: 1, name: 'B1', style: '' })
+
+      wrapper.vm.applyBrewfatherRefresh({
+        fields: { style: 'IPA', yeastAttenuationMin: 80 },
+        yeastSource: { name: 'US-05', manufacturer: 'Fermentis' }
+      })
+
+      expect(wrapper.vm.batch.style).toBe('IPA')
+      expect(wrapper.vm.batchSaved.style).toBe('IPA')
+      expect(wrapper.vm.batch.yeastAttenuationMin).toBe(80)
+      expect(wrapper.vm.batchChanged()).toBe(false)
+      expect(wrapper.vm.yeastSource).toEqual({ name: 'US-05', manufacturer: 'Fermentis' })
+    })
+
+    it('counts a field as empty for a refresh only when the editor and the saved batch both lack it', async () => {
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch = new Batch({ id: 1, name: 'B1', style: '', brewer: 'Typed', og: null })
+      wrapper.vm.batchSaved = new Batch({ id: 1, name: 'B1', style: 'Saved', brewer: '', og: null })
+
+      const current = wrapper.vm.refreshCurrent
+
+      expect(current.style).toBe('Saved')
+      expect(current.brewer).toBe('Typed')
+      expect(current.og).toBeNull()
     })
 
     it('handles brewfatherStore.getBatchList failure', async () => {

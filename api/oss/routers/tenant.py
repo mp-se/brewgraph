@@ -18,7 +18,7 @@ from core.cache import delete_key
 from oss.extensions.auth import oss_auth_provider as api_key_auth
 from oss.precision import DECIMALS
 from oss.schemas.platform import TenantSettingsResponse, TenantSettingsUpdate
-from oss.services import TenantSettingsService, get_settings_service
+from oss.services import TenantSettingsService, brewers_friend, get_settings_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tenant", tags=["tenant"], dependencies=[Depends(api_key_auth)])
@@ -32,11 +32,18 @@ def _get_settings(svc: TenantSettingsService) -> Any:
     return rows[0]
 
 
+def _response(row: Any) -> TenantSettingsResponse:
+    """The settings row with the read-only metadata that is not stored on it."""
+    return TenantSettingsResponse.model_validate(row).model_copy(update={
+        "precision": dict(DECIMALS),
+        "brewers_friend_configured": brewers_friend.configured_key() is not None,
+    })
+
+
 @router.get("/settings", response_model=TenantSettingsResponse)
 def get_tenant_settings(svc: TenantSettingsService = Depends(get_settings_service)):
     """Return application-wide settings."""
-    response = TenantSettingsResponse.model_validate(_get_settings(svc))
-    return response.model_copy(update={"precision": dict(DECIMALS)})
+    return _response(_get_settings(svc))
 
 
 @router.patch("/settings", response_model=TenantSettingsResponse)
@@ -51,5 +58,4 @@ def update_tenant_settings(
     # an authenticated settings update visible on the next display reload.
     delete_key("public_display:oss:context")
     logger.info("Tenant settings updated")
-    response = TenantSettingsResponse.model_validate(updated)
-    return response.model_copy(update={"precision": dict(DECIMALS)})
+    return _response(updated)

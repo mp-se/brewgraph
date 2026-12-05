@@ -244,6 +244,75 @@ def test_list_no_hops_returns_empty_dry_hops(app_client):
     assert r.json()[0]["dryHops"] == []
 
 
+def test_list_returns_every_yeast_with_its_source_values(app_client):
+    """Each yeast is passed through with laboratory, profile values and amount, first first."""
+    batch = _fake_batch()
+    batch["recipe"]["yeasts"] = [
+        {"name": "Diamond Lager", "laboratory": "Lallemand (LalBrew)", "productId": "",
+         "attenuation": 82, "minTemp": 10, "maxTemp": 15, "flocculation": "High",
+         "type": "Lager", "amount": 11.5, "unit": "g"},
+        {"name": "Brett", "laboratory": "Omega", "attenuation": "n/a"},
+        "not an object",
+    ]
+    with patch("oss.routers.brewfather.get_settings") as mock_cfg, \
+         patch("oss.routers.brewfather.httpx.AsyncClient") as mock_cls:
+        mock_cfg.return_value = _mock_settings()
+        mock_cls.return_value = _async_client_mock([batch])
+        r = app_client.get("/brewfather/batch/?fermenting=true", headers=headers)
+    body = r.json()[0]
+    assert body["yeast_name"] == "Diamond Lager"
+    first, second = body["yeasts"]
+    assert first["laboratory"] == "Lallemand (LalBrew)"
+    assert first["attenuation"] == 82
+    assert (first["minTemp"], first["maxTemp"]) == (10, 15)
+    assert (first["flocculation"], first["type"]) == ("High", "Lager")
+    assert (first["amount"], first["unit"]) == (11.5, "g")
+    assert second["name"] == "Brett"
+    assert second["attenuation"] is None
+
+
+def _list_yeast_batches(app_client, recipe_yeasts):
+    """List one batch whose recipe carries `yeasts` as Brewfather names the key."""
+    batch = _fake_batch()
+    batch["recipe"]["yeasts"] = recipe_yeasts
+    with patch("oss.routers.brewfather.get_settings") as mock_cfg, \
+         patch("oss.routers.brewfather.httpx.AsyncClient") as mock_cls:
+        mock_cfg.return_value = _mock_settings()
+        mock_cls.return_value = _async_client_mock([batch])
+        r = app_client.get("/brewfather/batch/?fermenting=true", headers=headers)
+    return r.json()[0], mock_cls.return_value.get.call_args.kwargs["params"]
+
+
+def test_list_maps_first_of_two_yeasts_and_passes_both(app_client):
+    """A recipe with two yeasts gives the first as the batch yeast and lists both."""
+    body, _ = _list_yeast_batches(app_client, [
+        {"name": "Safale American", "productId": "US-05", "laboratory": "Fermentis"},
+        {"name": "Brett C", "productId": "WLP645", "laboratory": "White Labs"},
+    ])
+    assert body["yeast_name"] == "Safale American"
+    assert body["yeast_product_id"] == "US-05"
+    assert [y["name"] for y in body["yeasts"]] == ["Safale American", "Brett C"]
+    assert body["yeasts"][1]["productId"] == "WLP645"
+
+
+def test_list_yeast_with_empty_product_id_keeps_the_name(app_client):
+    """An empty productId leaves the product id empty but still carries the name."""
+    body, _ = _list_yeast_batches(app_client, [
+        {"name": "House Ale", "productId": "", "laboratory": "Own"},
+    ])
+    assert body["yeast_name"] == "House Ale"
+    assert body["yeast_product_id"] == ""
+    assert len(body["yeasts"]) == 1
+
+
+def test_list_requests_the_plural_yeasts_projection(app_client):
+    """The field projection names `recipe.yeasts`; the singular key does not exist upstream."""
+    _, params = _list_yeast_batches(app_client, [])
+    fields = params["include"].split(",")
+    assert "recipe.yeasts" in fields
+    assert "recipe.yeast" not in fields
+
+
 # ---------------------------------------------------------------------------
 # GET /brewfather/batch/{id}
 # ---------------------------------------------------------------------------

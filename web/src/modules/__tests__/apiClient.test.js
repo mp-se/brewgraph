@@ -147,6 +147,19 @@ describe('apiClient', () => {
     expect(init.headers['Content-Type']).toBe('application/json')
   })
 
+  it('apiFetch sends extra headers of the call without replacing the token or content type', async () => {
+    await apiFetch('POST', 'x', { k: 1 }, {
+      headers: { 'X-Extra': 'one', Authorization: 'Bearer other', 'Content-Type': 'text/plain' }
+    })
+    const [, init] = global.fetch.mock.calls[0]
+    expect(init.headers['X-Extra']).toBe('one')
+    expect(init.headers.Authorization).toBe('Bearer test')
+    expect(init.headers['Content-Type']).toBe('application/json')
+
+    await apiFetch('GET', 'y')
+    expect(global.fetch.mock.calls[1][1].headers['X-Extra']).toBeUndefined()
+  })
+
   it('apiFetch takes a base URL, token and no timeout for the stream and backup callers', async () => {
     const signal = new AbortController().signal
     await apiFetch('GET', 'events', undefined, { baseURL: g.baseURL, signal })

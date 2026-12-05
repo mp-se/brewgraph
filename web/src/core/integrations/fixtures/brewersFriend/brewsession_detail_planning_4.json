@@ -1,0 +1,21 @@
+{
+  "brewSession": {
+    "id": 1,
+    "recipeTitle": "Sample Pale Ale",
+    "batchCode": "SAMPLE001",
+    "userDate": "2026-01-15",
+    "phase": "Planning",
+    "totalWater": 9.0475,
+    "mashWaterUnit": "qt",
+    "recipe": {
+      "title": null,
+      "styleName": null,
+      "batchSize": null,
+      "displayUnits": null,
+      "srmEcbMorey": null,
+      "ibuTinseth": null,
+      "og": null,
+      "fg": null
+    }
+  }
+}

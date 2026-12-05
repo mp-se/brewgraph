@@ -34,6 +34,9 @@
             :chamber-device="chamberDevice"
             :show-controller-active="showControllerActive"
             :is-archived="isArchived"
+            :yeast-source="yeastSource"
+            :yeast-notice="yeastNotice"
+            :import-warning="duplicateWarning"
           />
 
           <div class="col-md-12 batch-editor-section-divider">
@@ -77,11 +80,15 @@
           :can-fermentation-control="Boolean(batch.chamberDeviceId && batch.fermentationSteps != '')"
           :fermentation-control-disabled="global.batchChanged"
           :batch-id="router.currentRoute.value.params.id"
+          :brewfather-batch-id="batch.brewfatherBatchId"
+          :refresh-current="refreshCurrent"
           @archive="archiveBatch"
           @unarchive="unarchiveBatch"
           @imported="applyBeerXmlImport"
+          @brewers-friend-imported="applyBrewersFriendImport"
           @linked="applyBrewfatherLink"
           @cleared="clearBrewfatherLink"
+          @refreshed="applyBrewfatherRefresh"
         />
       </form>
 
@@ -89,21 +96,21 @@
         <DeviceSetupFragment
           :device-type="gravityDevice.deviceType"
           :token="gravityDevice.token"
-          :has-readings="!!gravityDevice.lastSeen"
+          :has-readings="!!gravityDevice.lastSeenAt"
         />
       </div>
       <div class="row q-col-gutter-sm q-mt-sm" v-if="pressureDevice">
         <DeviceSetupFragment
           :device-type="pressureDevice.deviceType"
           :token="pressureDevice.token"
-          :has-readings="!!pressureDevice.lastSeen"
+          :has-readings="!!pressureDevice.lastSeenAt"
         />
       </div>
       <div class="row q-col-gutter-sm q-mt-sm" v-if="chamberDevice">
         <DeviceSetupFragment
           :device-type="chamberDevice.deviceType"
           :token="chamberDevice.token"
-          :has-readings="!!chamberDevice.lastSeen"
+          :has-readings="!!chamberDevice.lastSeenAt"
         />
       </div>
       </div><!-- /col-form -->
@@ -133,7 +140,9 @@ import {
   deviceStore,
   batchStore,
   batchNoteStore,
-  config
+  dashboardStore,
+  config,
+  yeastStrainStore
 } from '@/modules/pinia'
 import { storeToRefs } from 'pinia'
 import { Batch } from '@/modules/classes'
@@ -154,12 +163,22 @@ import {
   persistFermentationSteps as persistSteps
 } from '@/modules/fermentationStepEditor'
 import { persistDryHops } from '@/modules/dryHopEditor'
+import { applyYeastImport } from '@/modules/applyYeastImport'
+import {
+  BREWERS_FRIEND_NO_YEAST,
+  brewersFriendDuplicateWarning,
+  findBrewersFriendDuplicate
+} from '@brewgraph/core'
 
 const batch = ref(null)
 const batchSaved = ref(null)
 const showValidation = ref(false)
 const isSaving = ref(false)
 const batchForm = ref(null)
+// What the last import named as its yeast; the strain selector filters and suggests by it.
+const yeastSource = ref({})
+const yeastNotice = ref('')
+const duplicateWarning = ref('')
 
 /**
  * Validate this editor only. The generic validator walks every form
@@ -252,7 +271,8 @@ function applyBeerXmlImport(imported) {
   if (imported.volume != null)    batch.value.volume            = imported.volume
   if (imported.carbonation != null) batch.value.carbonationVolumes = imported.carbonation
   if (imported.notes)             batch.value.notes             = imported.notes
-  if (imported.yeast)             batch.value.yeast             = imported.yeast
+  const sourceYeasts = imported.yeasts ?? (imported.yeast ? [{ name: imported.yeast }] : [])
+  yeastSource.value = applyYeastImport(batch.value, sourceYeasts, yeastStrainStore.strains)
   if (imported.fermentationSteps?.length) {
     parsedFermentationSteps.value = imported.fermentationSteps
   }
@@ -347,8 +367,10 @@ function applyBrewfatherLink(b) {
   batch.value.fg = b.fg
   batch.value.carbonationVolumes = b.carbonation
   batch.value.volume = b.volume || null
-  if (b.yeastName) batch.value.yeast = b.yeastName
-  if (b.yeastProductId) batch.value.yeastProductId = b.yeastProductId
+  const sourceYeasts = b.yeasts?.length
+    ? b.yeasts
+    : b.yeastName ? [{ name: b.yeastName, productId: b.yeastProductId }] : []
+  yeastSource.value = applyYeastImport(batch.value, sourceYeasts, yeastStrainStore.strains)
   // API delivers steps as a typed array; the watcher serializes the parsed
   // rows back onto batch.fermentationSteps (stored as a JSON string)
   parsedFermentationSteps.value = parseFermentationStepsForEditor(b.fermentationSteps)
@@ -362,8 +384,58 @@ function applyBrewfatherLink(b) {
   }
 }
 
+// A Brewer's Friend session names no yeast, so the form leaves the yeast as it is and says so.
+// The duplicate lookup reads the batches the app already holds (the batch list, and the dashboard
+// rows, which carry the imported session id without their notes) and makes no request; the batch
+// being edited is not a duplicate of itself.
+function applyBrewersFriendImport(fields) {
+  if (!batch.value) return
+  batch.value.name = fields.name
+  if (fields.style) batch.value.style = fields.style
+  if (fields.brewDate) batch.value.brewDate = fields.brewDate
+  if (fields.og != null) batch.value.og = fields.og
+  if (fields.fg != null) batch.value.fg = fields.fg
+  if (fields.ibu != null) batch.value.ibu = Math.round(fields.ibu)
+  if (fields.ebc != null) batch.value.ebc = Math.round(fields.ebc)
+  if (fields.volume != null) batch.value.volume = fields.volume
+  batch.value.notes = fields.notes
+  yeastNotice.value = BREWERS_FRIEND_NO_YEAST
+  const held = [...(batchStore.batchList ?? []), ...(dashboardStore?.batches ?? [])]
+  const duplicate = findBrewersFriendDuplicate(fields.sessionId, held, batch.value.id)
+  duplicateWarning.value = duplicate ? brewersFriendDuplicateWarning(duplicate.name) : ''
+}
+
 function clearBrewfatherLink() {
   if (batch.value) batch.value.brewfatherBatchId = ''
+}
+
+const REFRESHABLE_FIELDS = [
+  'name', 'style', 'brewer', 'og', 'fg', 'ibu', 'ebc', 'volume', 'carbonationVolumes', 'notes',
+  'yeast', 'yeastProductId', 'yeastAttenuationMin', 'yeastAttenuationMax', 'yeastTempMin',
+  'yeastTempMax', 'yeastFlocculation', 'yeastType'
+]
+
+// A field counts as empty for a Brewfather refresh only when it is empty in the editor and in
+// the saved batch, so neither an unsaved edit nor a saved value is ever offered for replacement.
+const refreshCurrent = computed(() => {
+  const current = {}
+  for (const field of REFRESHABLE_FIELDS) {
+    const edited = batch.value?.[field]
+    const empty = edited === null || edited === undefined || edited === ''
+    current[field] = empty ? batchSaved.value?.[field] : edited
+  }
+  return current
+})
+
+// The refresh was written to the server as one update of just these fields; take them into the
+// editor and its saved baseline so the form shows no unsaved change for them.
+function applyBrewfatherRefresh({ fields, yeastSource: source }) {
+  if (!batch.value) return
+  for (const [field, value] of Object.entries(fields)) {
+    batch.value[field] = value
+    if (batchSaved.value) batchSaved.value[field] = value
+  }
+  if (source?.name) yeastSource.value = source
 }
 
 onMounted(async () => {

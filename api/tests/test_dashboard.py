@@ -162,6 +162,33 @@ def test_dashboard_tap_includes_vessel_id(app_client):
     assert match["vesselId"] == vessel_id
 
 
+@pytest.mark.parametrize("notes, expected", [
+    ("Imported from Brewer's Friend session 4711\nBatch code: X", "4711"),
+    ("Some text\nImported from Brewer's Friend session 42\n", "42"),
+    ("Imported from Brewer's Friend session 7 and more", None),
+    ("Imported from Brewer's Friend session abc", None),
+    ("Imported from Brewer's Friend session ", None),
+    ("Imported from Brewer's Friend session 12a", None),
+    ("Imported from Brewfather batch 4711", None),
+    ("", None),
+])
+def test_dashboard_batch_carries_the_imported_brewers_friend_session(app_client, notes, expected):
+    """The row names the Brewer's Friend session from the notes marker line, else null."""
+    batch_id = _create_batch(app_client, name="Imported", accept_ingest=True, notes=notes)
+    row = next(b for b in app_client.get("/dashboard", headers=headers).json()["batches"]
+               if b["id"] == batch_id)
+    assert row["brewersFriendSessionId"] == expected
+    assert "notes" not in row
+
+
+def test_dashboard_batch_without_notes_has_no_brewers_friend_session(app_client):
+    """A batch with no notes at all has a null session id."""
+    batch_id = _create_batch(app_client, name="Plain", accept_ingest=True)
+    row = next(b for b in app_client.get("/dashboard", headers=headers).json()["batches"]
+               if b["id"] == batch_id)
+    assert row["brewersFriendSessionId"] is None
+
+
 def test_dashboard_batch_with_brew_date(app_client):
     """Active batch with brew_date produces a non-None day_count in dashboard response."""
     _create_batch(app_client, name="BrewDateBatch", accept_ingest=True, brew_date="2026-04-01")

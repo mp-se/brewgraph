@@ -1,0 +1,50 @@
+{
+  "count": 5,
+  "brewSessions": [
+    {
+      "id": 1,
+      "recipeTitle": "Sample Pale Ale",
+      "batchCode": "SAMPLE001",
+      "userDate": "2026-01-15",
+      "phase": "Planning",
+      "totalWater": 7.9375,
+      "mashWaterUnit": "qt"
+    },
+    {
+      "id": 1,
+      "recipeTitle": "Sample Pale Ale",
+      "batchCode": "SAMPLE001",
+      "userDate": "2026-01-15",
+      "phase": "Planning",
+      "totalWater": 9,
+      "mashWaterUnit": "qt"
+    },
+    {
+      "id": 1,
+      "recipeTitle": "Sample Pale Ale",
+      "batchCode": "SAMPLE001",
+      "userDate": "2026-01-15",
+      "phase": "Planning",
+      "totalWater": 9.6625,
+      "mashWaterUnit": "qt"
+    },
+    {
+      "id": 1,
+      "recipeTitle": "Sample Pale Ale",
+      "batchCode": "SAMPLE001",
+      "userDate": "2026-01-15",
+      "phase": "Planning",
+      "totalWater": 9.0475,
+      "mashWaterUnit": "qt"
+    },
+    {
+      "id": 1,
+      "recipeTitle": "Sample Pale Ale",
+      "batchCode": "SAMPLE001",
+      "userDate": "2026-01-15",
+      "phase": "Ready To Drink",
+      "totalWater": 9.55109,
+      "mashWaterUnit": "qt"
+    }
+  ]
+}

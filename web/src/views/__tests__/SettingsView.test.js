@@ -164,6 +164,32 @@ describe('SettingsView', () => {
       expect(logger.logDebug).toHaveBeenCalledWith('SettingsView.saveSettings()')
     })
 
+    it('does not save while the tap line cleaning interval is outside 7..365', async () => {
+      utils.validateCurrentForm.mockReturnValue(true)
+      piniaConfig.save.mockResolvedValue(true)
+      const wrapper = mount(SettingsView)
+
+      for (const invalid of [6, 366, 10.5, null, '']) {
+        piniaConfig.tapLineCleaningIntervalDays = invalid
+        await wrapper.vm.saveSettings()
+      }
+      expect(piniaConfig.save).not.toHaveBeenCalled()
+
+      piniaConfig.tapLineCleaningIntervalDays = 7
+      await wrapper.vm.saveSettings()
+      expect(piniaConfig.save).toHaveBeenCalledTimes(1)
+    })
+
+    it('reports an inline message for an interval outside 7..365', () => {
+      const wrapper = mount(SettingsView)
+      const { intervalRule } = wrapper.vm
+
+      expect(intervalRule(45)).toBe(true)
+      expect(intervalRule(365)).toBe(true)
+      expect(intervalRule(366)).toContain('between 7 and 365')
+      expect(intervalRule(null)).toContain('between 7 and 365')
+    })
+
     it('should return early if form validation fails', () => {
       const wrapper = mount(SettingsView, {
         global: {

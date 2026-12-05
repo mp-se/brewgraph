@@ -32,6 +32,7 @@ export interface ExportReading {
   runTime: number | null
   excluded: boolean
   isAggregate: boolean
+  importSource?: string | null
   createdAt: string | null
 }
 
@@ -39,6 +40,7 @@ export interface ExportGravityReading extends ExportReading {
   gravity: number | null
   angle: number | null
   velocity: number | null
+  velocityCalculated?: boolean
 }
 
 export interface ExportPressureReading extends ExportReading {
@@ -60,6 +62,7 @@ export interface ExportTemperatureReading {
   rssi: number | null
   excluded: boolean
   isAggregate: boolean
+  importSource?: string | null
   createdAt: string | null
 }
 
@@ -110,6 +113,12 @@ export interface ExportBatchEntry {
   volume: number | null
   yeast: string | null
   yeastProductId: string | null
+  yeastAttenuationMin: number | null
+  yeastAttenuationMax: number | null
+  yeastTempMin: number | null
+  yeastTempMax: number | null
+  yeastFlocculation: string | null
+  yeastType: string | null
   notes: string | null
   recipeCost: number | null
   costCurrency: string | null
@@ -181,6 +190,7 @@ export interface SourceGravityReading {
   runTime?: number | null
   excluded?: boolean
   isAggregate?: boolean
+  importSource?: string | null
   createdAt?: string | null
 }
 
@@ -201,6 +211,7 @@ export interface SourceTemperatureReading {
   rssi?: number | null
   excluded?: boolean
   isAggregate?: boolean
+  importSource?: string | null
   createdAt?: string | null
 }
 
@@ -251,6 +262,12 @@ export interface SourceBatch {
   volume?: number | null
   yeast?: string | null
   yeastProductId?: string | null
+  yeastAttenuationMin?: number | null
+  yeastAttenuationMax?: number | null
+  yeastTempMin?: number | null
+  yeastTempMax?: number | null
+  yeastFlocculation?: string | null
+  yeastType?: string | null
   notes?: string | null
   recipeCost?: number | null
   costCurrency?: string | null
@@ -307,6 +324,7 @@ function gravityReading(r: SourceGravityReading, chipIdByDeviceId: Map<string, s
     runTime: r.runTime ?? null,
     excluded: r.excluded ?? false,
     isAggregate: r.isAggregate ?? false,
+    ...(r.importSource ? { importSource: r.importSource } : {}),
     createdAt: r.createdAt ?? null
   }
 }
@@ -325,6 +343,7 @@ function pressureReading(
     runTime: r.runTime ?? null,
     excluded: r.excluded ?? false,
     isAggregate: r.isAggregate ?? false,
+    ...(r.importSource ? { importSource: r.importSource } : {}),
     createdAt: r.createdAt ?? null
   }
 }
@@ -342,6 +361,7 @@ function temperatureReading(
     rssi: r.rssi ?? null,
     excluded: r.excluded ?? false,
     isAggregate: r.isAggregate ?? false,
+    ...(r.importSource ? { importSource: r.importSource } : {}),
     createdAt: r.createdAt ?? null
   }
 }
@@ -445,6 +465,12 @@ export function buildBatchEntry(
     volume: batch.volume ?? null,
     yeast: batch.yeast ?? null,
     yeastProductId: batch.yeastProductId ?? null,
+    yeastAttenuationMin: batch.yeastAttenuationMin ?? null,
+    yeastAttenuationMax: batch.yeastAttenuationMax ?? null,
+    yeastTempMin: batch.yeastTempMin ?? null,
+    yeastTempMax: batch.yeastTempMax ?? null,
+    yeastFlocculation: batch.yeastFlocculation ?? null,
+    yeastType: batch.yeastType ?? null,
     notes: batch.notes ?? null,
     recipeCost: batch.recipeCost ?? null,
     costCurrency: batch.costCurrency ?? null,

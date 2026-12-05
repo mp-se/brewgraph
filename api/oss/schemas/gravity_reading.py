@@ -48,6 +48,8 @@ class GravityReadingCreate(GravityReadingBase):
     batch_id: Optional[uuid.UUID] = None
     device_id: Optional[uuid.UUID] = None
     created_at: Optional[datetime] = None
+    import_source: Optional[str] = Field(default=None, max_length=20)
+    velocity_calculated: bool = Field(default=False)
 
 
 class GravityReadingIngest(GravityReadingCreate):
@@ -67,6 +69,7 @@ class GravityReadingResponse(GravityReadingCreate):
 
     id: int
     gravity: Optional[float] = Field(default=None)
+    velocity_calculated: bool = Field(default=False, exclude=True)
 
 
 class GravityChartPoint(BaseModel):

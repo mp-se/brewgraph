@@ -252,6 +252,39 @@ describe('useConfigStore', () => {
       expect(store.tapListLogo).toBeNull()
     })
 
+    it('should load whether the server has a Brewer\'s Friend key, false when absent, and never save it', async () => {
+      const store = useConfigStore()
+      const base = { temperatureFormat: 'c', pressureFormat: 'bar', gravityFormat: 'sg', volumeFormat: 'metric' }
+      expect(store.brewersFriendConfigured).toBe(false)
+      global.fetch = vi.fn().mockResolvedValueOnce({ json: async () => ({ ...base, brewersFriendConfigured: true }) })
+      await store.load()
+      expect(store.brewersFriendConfigured).toBe(true)
+      global.fetch = vi.fn().mockResolvedValueOnce({ json: async () => base })
+      await store.load()
+      expect(store.brewersFriendConfigured).toBe(false)
+    })
+
+    it('should send and load the tap line cleaning interval, defaulting to 45', async () => {
+      const store = useConfigStore()
+      expect(store.tapLineCleaningIntervalDays).toBe(45)
+      store.temperatureFormat = 'C'
+      store.pressureFormat = 'BAR'
+      store.gravityFormat = 'SG'
+      store.volumeFormat = 'metric'
+      store.tapLineCleaningIntervalDays = 30
+      global.fetch = vi.fn().mockResolvedValue({ status: 200 })
+      await store.save()
+      expect(JSON.parse(global.fetch.mock.calls.at(-1)[1].body).tapLineCleaningIntervalDays).toBe(30)
+
+      const base = { temperatureFormat: 'c', pressureFormat: 'bar', gravityFormat: 'sg', volumeFormat: 'metric' }
+      global.fetch = vi.fn().mockResolvedValueOnce({ json: async () => ({ ...base, tapLineCleaningIntervalDays: 90 }) })
+      await store.load()
+      expect(store.tapLineCleaningIntervalDays).toBe(90)
+      global.fetch = vi.fn().mockResolvedValueOnce({ json: async () => base })
+      await store.load()
+      expect(store.tapLineCleaningIntervalDays).toBe(45)
+    })
+
     it('should handle non-200 response status', async () => {
       const store = useConfigStore()
 

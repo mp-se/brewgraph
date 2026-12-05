@@ -159,8 +159,10 @@ def test_endpoints_listing_gives_kegmon_the_server_only(app_client, monkeypatch)
     entries = {e["device"]: e for e in app_client.get("/ingest/endpoints", headers=headers).json()}
     assert set(entries["kegmon"]) == set(entries["gravitymon"])
     assert entries["kegmon"]["url"] == "https://brew.example.com"
-    assert "Server only" in entries["kegmon"]["note"]
-    assert "/ingest/kegmon/beer" in entries["kegmon"]["note"]
+    assert entries["kegmon"]["note"] == (
+        "For KegMon and KegMon 2 firmware. Server only — the firmware adds /ingest/kegmon "
+        "and /ingest/kegmon/beer; token per tap in the body"
+    )
     assert entries["gravitymon"]["url"] == "https://brew.example.com/ingest/gravitymon"
     assert entries["chamber"]["url"] == "https://brew.example.com/ingest/chamber"
     assert entries["dispatch"]["url"] == "https://brew.example.com/ingest/dispatch"

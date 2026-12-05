@@ -17,6 +17,8 @@ from pydantic import (
     model_validator,
 )
 
+from oss.numbers import celsius_from_fahrenheit, finite_float
+
 # A measurement is stored as received, so a numeric field is any finite number (a numeric
 # string such as "18.5" is one) and carries no range. NaN and infinity cannot be stored.
 # An absent temperature unit means Celsius and an absent pressure unit means kPa; a unit
@@ -26,9 +28,7 @@ IngestFloat = Annotated[StrictFloat, Field(allow_inf_nan=False)]
 
 def _optional_ingest_float(value):
     """Drop an optional value unless it is a finite JSON number."""
-    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return value if math.isfinite(value) else None
+    return finite_float(value)
 
 
 OptionalIngestFloat = Annotated[Optional[float], BeforeValidator(_optional_ingest_float)]
@@ -60,6 +60,15 @@ _PressureUnit = Annotated[Literal["kPa", "bar", "psi"], BeforeValidator(_pressur
 _Identifier = Annotated[Optional[str], BeforeValidator(_identifier)]
 
 
+def _overflows_in_fahrenheit(values: dict) -> bool:
+    """Whether a finite temperature in Fahrenheit is too large to convert to Celsius."""
+    unit = next((values[key] for key in ("temp_units", "temperature-unit", "temp_unit")
+                 if key in values), "C")
+    temperature = finite_float(values.get("temperature"))
+    return (isinstance(unit, str) and unit.upper() == "F" and temperature is not None
+            and celsius_from_fahrenheit(temperature) is None)
+
+
 class _IngestBase(BaseModel):
     """Device protocols ignore future firmware fields but never rewrite field names."""
 
@@ -77,9 +86,11 @@ class _IngestBase(BaseModel):
         for field in cls._optional_numeric_fields:
             if field in values:
                 value = values[field]
-                if value is None or isinstance(value, bool) or not isinstance(value, (int, float)) \
-                        or not math.isfinite(value):
+                if finite_float(value) is None:
                     dropped.append(field)
+        if _overflows_in_fahrenheit(values):
+            values = {k: v for k, v in values.items() if k != "temperature"}
+            dropped.append("temperature")
         if dropped:
             values = dict(values)
             values["dropped_fields"] = sorted(set(dropped))
@@ -198,6 +209,22 @@ class PressureIngestRequest(_IngestBase):
     rssi: OptionalIngestFloat = None
     run_time: OptionalIngestFloat = Field(default=None, alias="run-time")
 
+    @model_validator(mode="before")
+    @classmethod
+    def drop_overflowing_pressure2(cls, values):
+        """Drop a second-sensor pressure that is too large to convert to kPa."""
+        if not isinstance(values, dict):
+            return values
+        unit = next((values[key] for key in ("pressure_units", "pressure-unit", "pressure_unit")
+                     if key in values), "kPa")
+        factor = {"bar": 100, "psi": 6.89476}.get(unit.lower() if isinstance(unit, str) else "")
+        pressure2 = finite_float(values.get("pressure2"))
+        if factor is None or pressure2 is None or math.isfinite(pressure2 * factor):
+            return values
+        values = {k: v for k, v in values.items() if k != "pressure2"}
+        values["dropped_fields"] = sorted({*values.get("dropped_fields", ()), "pressure2"})
+        return values
+
     @model_validator(mode="after")
     def at_least_one_value(self) -> "PressureIngestRequest":
         """A payload carrying no storable measurement is refused."""
@@ -226,6 +253,23 @@ class KegmonIngestRequest(_IngestBase):
     # dropped by the ingestion service, so it is not validated here.
     temperature: OptionalIngestFloat = None
     event_id: Optional[str] = Field(default=None, alias="eventId", max_length=128)
+    glass_size: Optional[float] = Field(
+        default=None, alias="glassSize", description="Glass the device pours, in litres"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_unusable_glass_size(cls, values):
+        """Keep a finite glass size above zero; drop anything else."""
+        if not isinstance(values, dict) or "glassSize" not in values:
+            return values
+        value = values["glassSize"]
+        size = finite_float(value)
+        if size is not None and size > 0:
+            return values
+        values = {k: v for k, v in values.items() if k != "glassSize"}
+        values["dropped_fields"] = sorted({*values.get("dropped_fields", ()), "glassSize"})
+        return values
 
     @model_validator(mode="before")
     @classmethod
@@ -233,11 +277,9 @@ class KegmonIngestRequest(_IngestBase):
         """Drop an event id that is not a non-blank string of at most 128 characters."""
         if not isinstance(values, dict):
             return values
-        bad = [k for k in ("eventId", "event_id")
-               if k in values and values[k] is not None and not is_event_id(values[k])]
-        if not bad:
+        if values.get("eventId") is None or is_event_id(values["eventId"]):
             return values
-        values = {k: v for k, v in values.items() if k not in bad}
+        values = {k: v for k, v in values.items() if k != "eventId"}
         values["dropped_fields"] = sorted({*values.get("dropped_fields", ()), "eventId"})
         return values
 
