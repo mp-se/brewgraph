@@ -9,6 +9,8 @@
  * See LICENSE for details.
  */
 
+import { emptyResolvedBeer, parseResolvedBeer, type ResolvedBeer } from '@/core/vessels/resolvedBeer'
+
 interface TapParams {
   id?: string
   name?: string
@@ -24,6 +26,7 @@ interface TapParams {
   volumeRemaining?: number | null
   batchName?: string | null
   batchId?: string | null
+  resolvedBeer?: ResolvedBeer
 }
 
 export class Tap {
@@ -41,6 +44,7 @@ export class Tap {
   private _volumeRemaining: number | null
   private _batchName: string | null
   private _batchId: string | null
+  private _resolvedBeer: ResolvedBeer
 
   constructor({
     id = '',
@@ -56,7 +60,8 @@ export class Tap {
     vesselName = null,
     volumeRemaining = null,
     batchName = null,
-    batchId = null
+    batchId = null,
+    resolvedBeer = emptyResolvedBeer()
   }: TapParams = {}) {
     this._id = id
     this._name = name
@@ -72,6 +77,7 @@ export class Tap {
     this._volumeRemaining = volumeRemaining
     this._batchName = batchName
     this._batchId = batchId
+    this._resolvedBeer = resolvedBeer
   }
 
   static compare(t1: Tap, t2: Tap): boolean {
@@ -99,7 +105,8 @@ export class Tap {
       vesselName: (t.vesselName as string | null) ?? null,
       volumeRemaining: (t.volumeRemaining as number | null) ?? null,
       batchName: (t.batchName as string | null) ?? null,
-      batchId: (t.batchId as string | null) ?? null
+      batchId: (t.batchId as string | null) ?? null,
+      resolvedBeer: parseResolvedBeer(t.resolvedBeer)
     })
   }
 
@@ -152,6 +159,9 @@ export class Tap {
     return this._batchName
   }  get batchId() {
     return this._batchId
+  }
+  get resolvedBeer() {
+    return this._resolvedBeer
   }
 
   set id(v: string) {

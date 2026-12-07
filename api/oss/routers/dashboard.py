@@ -26,6 +26,7 @@ from oss.schemas.dashboard import (DashboardBatchBase, DashboardDeviceBase,
                                    DashboardReadyItem, DashboardTapBase,
                                    DashboardVesselBase, LatestReadingBase)
 from oss.schemas.prediction import PredictionResponse
+from oss.schemas.storage_vessel import ResolvedBeer
 from oss.services import (BatchService, DeviceService, GravityService,
                           PressureService, get_batch_service,
                           get_device_service, get_gravity_service,
@@ -36,6 +37,7 @@ from oss.services.brewers_friend import session_id_from_notes
 from oss.services.prediction import PredictionService
 from oss.services.storage_vessel import StorageVesselService
 from oss.services.tap import TapService
+from oss.vessel_beer import live_batches_by_id, resolve_vessel_beer
 from oss.services.temp_reading import TempService
 
 logger = logging.getLogger(__name__)
@@ -323,6 +325,7 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
             vessel_name=t.vessel_name,
             batch_name=t.batch_name,
             batch_id=t.batch_id,
+            resolved_beer=t.resolved_beer,
             volume_remaining=t.volume_remaining,
             predictions=tap_preds,
         ))
@@ -331,16 +334,15 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
     dashboard_vessels: List[DashboardVessel] = []
     vessels, _ = vessel_service.list_page(page=1, page_size=200)
     vessel_ids = [v.id for v in vessels]
-    vessel_batch_names = batch_service.get_names_by_ids(
-        [v.batch_id for v in vessels if v.batch_id]
-    )
+    vessel_batches = live_batches_by_id(batch_service.db_session, (v.batch_id for v in vessels))
     vessel_predictions = prediction_service.latest_for_owners(
         Prediction.vessel_id, vessel_ids
     )
     vessel_temps = temp_service.latest_for_vessels(vessel_ids)
     vessel_pressures = pressure_service.latest_for_vessels(vessel_ids)
     for v in vessels:
-        batch_name: Optional[str] = vessel_batch_names.get(v.batch_id) if v.batch_id else None
+        vessel_batch = vessel_batches.get(v.batch_id)
+        beer = resolve_vessel_beer(v, vessel_batch)
         vessel_prediction = vessel_predictions.get(v.id)
         vessel_preds = (
             [PredictionResponse.model_validate(vessel_prediction)]
@@ -355,7 +357,8 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
             status=v.status,
             tap_id=v.tap_id,
             batch_id=v.batch_id,
-            batch_name=batch_name,
+            batch_name=vessel_batch.name if vessel_batch is not None else None,
+            resolved_beer=ResolvedBeer.model_validate(beer),
             total_volume=v.total_volume,
             volume_remaining=v.volume_remaining,
             fill_date=getattr(v, "fill_date", None),
@@ -396,8 +399,8 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
     taps_vessel_ids = {t.vessel_id for t in dashboard_taps if t.vessel_id}
     listed_batch_ids = {b.id for b in ready_batches}
     active_vessels = vessel_service.list_active()
-    ready_vessel_batch_names = batch_service.get_names_by_ids(
-        [v.batch_id for v in active_vessels if v.batch_id]
+    ready_vessel_batches = live_batches_by_id(
+        batch_service.db_session, (v.batch_id for v in active_vessels)
     )
     ready_vessels: List[DashboardReadyItem] = []
     for v in active_vessels:
@@ -416,7 +419,7 @@ async def get_dashboard(  # pylint: disable=too-many-arguments,too-many-position
         if ready_date and ready_date <= today:
             ready_vessels.append(DashboardReadyItem(
                 id=v.id,
-                name=ready_vessel_batch_names.get(v.batch_id) or v.name,
+                name=resolve_vessel_beer(v, ready_vessel_batches.get(v.batch_id)).name or v.name,
                 kind="vessel",
                 ready_date=ready_date,
             ))

@@ -111,6 +111,16 @@ describe('VesselListView', () => {
     vi.restoreAllMocks()
   })
 
+  it('shows each vessel\'s resolved beer, and "No batch" when nothing is known', async () => {
+    vesselStoreMock.vesselList[0].resolvedBeer = { name: 'Cloudburst', source: 'batch' }
+    vesselStoreMock.vesselList[1].resolvedBeer = { name: 'House Lager', source: 'vessel' }
+    const wrapper = mountWrapper()
+    await nextTick()
+
+    const beers = wrapper.findAll('[data-testid="vessel-beer"]').map((cell) => cell.text())
+    expect(beers.slice(0, 3)).toEqual(['Cloudburst', 'House Lager', 'No batch'])
+  })
+
   it('paginates vessels with fixed 10 items per page', async () => {
     const wrapper = mountWrapper()
     await nextTick()
@@ -261,9 +271,16 @@ describe('VesselListView', () => {
     expect(wrapper.text()).toContain('10.0 / 20.0 L')
     expect(wrapper.text()).toContain('4 / 12 bottles')
     expect(wrapper.text()).toContain('—')
-    expect(wrapper.find('button[aria-label="Open batch"]').exists()).toBe(true)
-    expect(wrapper.find('button[aria-label="Show pour list"]').exists()).toBe(true)
-    expect(wrapper.findAll('button[aria-label="Open batch"]')).toHaveLength(1)
+    const open = wrapper.findAll('[data-testid="vessel-open-batch-action"]')
+    const pours = wrapper.findAll('[data-testid="vessel-pour-list-action"]')
+    // Every row keeps both actions in place; only the ones that cannot apply yet are locked.
+    expect(open).toHaveLength(3)
+    expect(pours).toHaveLength(3)
+    expect(open.map((a) => a.attributes('disable') === 'false')).toEqual([true, false, false])
+    expect(pours.map((a) => a.attributes('disable') === 'false')).toEqual([true, false, false])
+    expect(open[1].attributes('title')).toBe('No batch is linked')
+    expect(pours[1].attributes('title')).toBe('No pours recorded')
+    expect(open[1].attributes('aria-label')).toContain('No batch is linked')
   })
 
   it('deletes through confirmation and refreshes the vessel list', async () => {

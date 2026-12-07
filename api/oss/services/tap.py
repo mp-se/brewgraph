@@ -19,8 +19,10 @@ from starlette.exceptions import HTTPException
 
 from core.models.registry import resolve_model
 from core.utils import generate_token
+from oss.schemas.storage_vessel import ResolvedBeer
 from oss.schemas.tap import TapCreate, TapDashboardResponse, TapUpdate
 from oss.services.base import BaseService
+from oss.vessel_beer import resolve_vessel_beer
 
 Batch = resolve_model("Batch")
 StorageVessel = resolve_model("StorageVessel")
@@ -166,6 +168,9 @@ class TapService(BaseService[Tap, TapCreate, TapUpdate]):
 
         result = []
         for tap, vessel, batch in rows:
+            if batch is not None and batch.deleted_at is not None:
+                batch = None
+            beer = resolve_vessel_beer(vessel, batch)
             result.append(
                 TapDashboardResponse(
                     id=tap.id,
@@ -182,6 +187,7 @@ class TapService(BaseService[Tap, TapCreate, TapUpdate]):
                     batch_name=batch.name if batch else None,
                     batch_style=batch.style if batch else None,
                     batch_id=batch.id if batch else None,
+                    resolved_beer=ResolvedBeer.model_validate(beer),
                 )
             )
         return result

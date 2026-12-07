@@ -138,11 +138,13 @@
           {{ editingId ? 'Save target' : 'Add target' }}
         </app-button>
         <app-button
-          v-if="editingId"
           type="button"
           variant="outline-secondary"
+          data-testid="integration-cancel-edit"
           @click="resetForm"
-          :disabled="global.disabled"
+          :disabled="global.disabled || !editingId"
+          :title="editingId ? undefined : 'No target is being edited'"
+          :aria-label="editingId ? undefined : 'Cancel. No target is being edited'"
         >
           <q-icon name="close" /> Cancel
         </app-button>
@@ -225,7 +227,7 @@
             </p>
             <div class="row q-gutter-sm">
               <app-button type="button" variant="outline-primary" dense :disabled="global.disabled" @click="sendTest(i)">Send test payload</app-button>
-              <app-button v-if="!i.enabled" type="button" variant="outline-positive" dense :disabled="global.disabled" @click="resume(i)">Resume</app-button>
+              <app-button type="button" variant="outline-positive" dense data-testid="integration-resume" :disabled="global.disabled || i.enabled" :title="i.enabled ? 'Not paused' : undefined" :aria-label="i.enabled ? 'Resume. Not paused' : undefined" @click="resume(i)">Resume</app-button>
             </div>
           </div>
         </div>

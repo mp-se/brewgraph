@@ -20,7 +20,9 @@
       type="button"
       variant="outline-secondary" class="app-width-3"
       data-testid="brewfather-refresh-button"
-      :disabled="disabled"
+      :disabled="disabled || !!reason"
+      :title="reason || undefined"
+      :aria-label="reason ? `Refresh from Brewfather. ${reason}` : undefined"
       @click="openDialog"
     >Refresh from Brewfather</app-button>
 
@@ -61,10 +63,10 @@
       <q-card-actions align="right" class="app-dialog-actions">
         <q-btn flat no-caps label="Cancel" data-testid="brewfather-refresh-cancel" v-close-popup />
         <q-btn
-          v-if="canApply"
           no-caps color="primary" label="Apply"
           data-testid="brewfather-refresh-apply"
-          :disabled="applying"
+          :disabled="applying || !canApply"
+          :title="canApply ? undefined : 'Nothing to update'"
           @click="apply"
         />
       </q-card-actions>
@@ -91,6 +93,8 @@ const props = defineProps<{
   /** The batch's own values for the refreshable fields, as the editor holds them. */
   current: Partial<RefreshableFields>
   disabled?: boolean
+  /** Why the refresh cannot be used right now; the button is locked and shows it. */
+  reason?: string
 }>()
 
 const emit = defineEmits<{

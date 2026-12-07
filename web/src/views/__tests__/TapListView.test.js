@@ -166,11 +166,11 @@ describe('TapListView', () => {
       {
         tapId: 'tap-with-keg',
         batchId: 'batch-1',
+        resolvedBeer: { name: 'Cloudburst', source: 'batch' },
         volumeRemaining: 7.5,
         totalVolume: 19
       }
     ]
-    batchStoreMock.batchList = [{ id: 'batch-1', name: 'Cloudburst' }]
     const wrapper = mountWrapper()
     await nextTick()
 
@@ -179,6 +179,27 @@ describe('TapListView', () => {
     expect(row.text()).toContain('Cloudburst')
     expect(row.text()).toContain('7.5 / 19.0 L')
     expect(row.text()).toContain('Cleaning due')
+  })
+
+  it('shows the own beer of a vessel without a batch, "No batch" when nothing is known and a dash for an empty tap', async () => {
+    tapStoreMock.tapList[0] = { ...tapStoreMock.tapList[0], id: 'tap-own' }
+    tapStoreMock.tapList[1] = { ...tapStoreMock.tapList[1], id: 'tap-none' }
+    tapStoreMock.tapList[2] = { ...tapStoreMock.tapList[2], id: 'tap-empty' }
+    vesselStoreMock.vesselList = [
+      {
+        tapId: 'tap-own',
+        batchId: '',
+        resolvedBeer: { name: 'House Lager', source: 'vessel' },
+        volumeRemaining: 5,
+        totalVolume: 19
+      },
+      { tapId: 'tap-none', batchId: '', volumeRemaining: 5, totalVolume: 19 }
+    ]
+    const wrapper = mountWrapper()
+    await nextTick()
+
+    const beers = wrapper.findAll('[data-testid="tap-beer"]').map((c) => c.text())
+    expect(beers.slice(0, 3)).toEqual(['House Lager', 'No batch', '—'])
   })
 
   it('flags overdue cleaning on a tap without a keg and not on a recently cleaned one', async () => {

@@ -17,7 +17,7 @@ thin request/response wrapper around its use case's `_process_*` function
 """
 import logging
 from contextlib import contextmanager
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import BackgroundTasks, Depends, Request
 from fastapi.responses import Response
@@ -27,9 +27,7 @@ from starlette.exceptions import HTTPException
 from core.cache import delete_key, set_key_if_absent
 from core.enums import DeviceType, IngestionErrorReason
 from core.middleware.auth import AuthContext, ingest_auth, retry_after_headers
-from core.models.registry import resolve_model
 from core.utils import get_client_ip
-from oss.schemas.batch import abv_from_gravity
 from oss.schemas.ingest import (
     ChamberIngestRequest,
     ChamberIngestResponse,
@@ -307,13 +305,8 @@ async def ingest_dispatch(
     return await _process_chamber(payload, ctx)
 
 
-def beer_abv(batch) -> Optional[float]:
-    """ABV for KegMon: measured when both measured gravities exist, else the planned one."""
-    measured = abv_from_gravity(batch.og_measured, batch.fg_measured)
-    return measured if measured is not None else batch.abv
-
-
 @router.post("/ingest/kegmon/beer", status_code=200, response_model=KegmonBeerResponse,
+             responses={401: {"description": "Unknown token, or the tap has no vessel"}},
              dependencies=[Depends(ingest_auth)])
 async def ingest_kegmon_beer(
     request: Request,
@@ -322,7 +315,10 @@ async def ingest_kegmon_beer(
 ) -> Any:
     """Return beer info for the tap identified by the request token.
 
-    Kegmon fetches this for local display and caches it for offline use.
+    Kegmon fetches this for local display and caches it for offline use. The beer is the
+    one resolved for the tap's vessel: its batch's values, else the vessel's own beer fields.
+    A vessel with no beer information answers 200 with its own name and null values; only an
+    unknown token or a tap with no vessel is refused (401).
 
     Gated the same way every other public ingestion route already is: the
     per-IP `ingest_auth` ceiling at the route level, plus the per-token
@@ -343,17 +339,13 @@ async def ingest_kegmon_beer(
         raise HTTPException(status_code=401, detail="Tap not registered")
 
     vessel = ingestion_svc.find_active_vessel_for_tap(tap)
-    if vessel is None or vessel.batch_id is None:
+    if vessel is None:
         raise HTTPException(status_code=401, detail="No active vessel on tap")
 
-    batch_model = resolve_model("Batch")
-    batch = ingestion_svc._db.get(batch_model, vessel.batch_id)  # pylint: disable=protected-access
-    if batch is None:
-        raise HTTPException(status_code=401, detail="Batch not found")
-
+    beer = vessel.resolved_beer
     return {
-        "name": batch.name or vessel.name,
-        "abv": beer_abv(batch),
-        "ebc": batch.ebc,
-        "ibu": batch.ibu,
+        "name": beer.name or vessel.name,
+        "abv": beer.abv,
+        "ebc": beer.ebc,
+        "ibu": beer.ibu,
     }

@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict
 
 from oss.schemas._camel import to_camel
 from oss.schemas.prediction import PredictionResponse
+from oss.schemas.storage_vessel import ResolvedBeer
 
 
 def _camel_config() -> ConfigDict:
@@ -118,6 +119,8 @@ class DashboardTapBase(BaseModel):
     vessel_name: Optional[str] = None
     batch_name: Optional[str] = None
     batch_id: Optional[uuid.UUID] = None
+    # The beer on tap: the live batch's, else the vessel's own.
+    resolved_beer: ResolvedBeer = ResolvedBeer()
     volume_remaining: Optional[float] = None
     predictions: List[PredictionResponse] = []
 
@@ -139,6 +142,8 @@ class DashboardVesselBase(BaseModel):
     tap_id: Optional[uuid.UUID] = None
     batch_id: Optional[uuid.UUID] = None
     batch_name: Optional[str] = None
+    # The beer in the vessel: its live batch's, else its own.
+    resolved_beer: ResolvedBeer = ResolvedBeer()
     total_volume: Optional[float] = None
     volume_remaining: Optional[float] = None
     fill_date: Optional[Any] = None

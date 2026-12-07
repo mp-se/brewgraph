@@ -20,7 +20,6 @@ export const DEVICE_TYPE_PRESSUREMON = 'pressuremon'
 export const DEVICE_TYPE_ISPINDEL = 'ispindel'
 
 export const deviceTypeOptions = [
-  { label: '- unknown -', value: DEVICE_TYPE_UNKNOWN },
   { label: 'Gravitymon', value: DEVICE_TYPE_GRAVITYMON },
   { label: 'Gravitymon Gateway', value: DEVICE_TYPE_GRAVITYMON_GW },
   { label: 'Kegmon', value: DEVICE_TYPE_KEGMON },
@@ -381,18 +380,26 @@ export class Device {
     )
   }
 
-  /** All conditions required for a proxy fetch to succeed */
-  get canFetchConfig() {
+  /** The device type exposes a configuration endpoint that can be fetched through the proxy */
+  get supportsConfigFetch() {
     return (
       (this.isGravitymon ||
         this.isGravitymonGw ||
         this.isPressuremon ||
         this.isKegmon ||
         this.isChamber) &&
-      !this.isIspindel &&
-      this._url.length > 7 &&
-      /^[0-9a-f]{6}$/i.test(this._chipId)
+      !this.isIspindel
     )
+  }
+
+  /** The device has the URL and chip ID a proxy fetch needs */
+  get configFetchReady() {
+    return this._url.length > 7 && /^[0-9a-f]{6}$/i.test(this._chipId)
+  }
+
+  /** All conditions required for a proxy fetch to succeed */
+  get canFetchConfig() {
+    return this.supportsConfigFetch && this.configFetchReady
   }
 
   /** Devices that support log collection (iSpindel cannot collect logs) */

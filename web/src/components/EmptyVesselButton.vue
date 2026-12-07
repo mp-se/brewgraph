@@ -11,12 +11,13 @@
 
 <template>
   <app-button
-    v-if="canEmpty"
     type="button"
     variant="negative"
     class="app-width-2"
     data-testid="empty-vessel"
-    :disabled="disabled || isSaving"
+    :disabled="disabled || isSaving || !!reason"
+    :title="reason || undefined"
+    :aria-label="reason ? `Empty. ${reason}` : undefined"
     @click="openConfirm"
   >
     <q-icon name="logout" /> Empty
@@ -53,7 +54,7 @@ import { computed, ref } from 'vue'
 import { global, tapStore, vesselStore } from '@/modules/pinia'
 import type { StorageVessel } from '@/modules/classes'
 
-const props = defineProps<{ vessel: StorageVessel; disabled?: boolean }>()
+const props = defineProps<{ vessel: StorageVessel; disabled?: boolean; unsaved?: boolean }>()
 const emit = defineEmits<{ emptied: [vessel: StorageVessel] }>()
 
 const confirmOpen = ref(false)
@@ -64,6 +65,13 @@ const canEmpty = computed(() => {
   const v = props.vessel
   const nothingRemaining = (v.volumeRemaining ?? 0) <= 0 && (v.bottlesRemaining ?? 0) <= 0
   return !(v.status === 'clean' && nothingRemaining && !v.batchId && !v.tapId)
+})
+
+// Why Empty cannot be used right now; empty when it can.
+const reason = computed(() => {
+  if (props.unsaved) return 'Save the vessel first'
+  if (!canEmpty.value) return 'The vessel is already empty'
+  return ''
 })
 
 const batchLabel = computed(() => props.vessel.batchName || 'linked batch')

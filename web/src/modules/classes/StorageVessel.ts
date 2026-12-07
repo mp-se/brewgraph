@@ -10,6 +10,7 @@
  */
 
 import { VESSEL_STATUS_CLEAN } from '@/core/settings/formats'
+import { emptyResolvedBeer, parseResolvedBeer, type ResolvedBeer } from '@/core/vessels/resolvedBeer'
 
 interface StorageVesselParams {
   id?: string
@@ -35,6 +36,12 @@ interface StorageVesselParams {
   kegIdentifier?: string | null
   fillCount?: number
   carbonationVolumesTarget?: number | null
+  beerName?: string | null
+  beerStyle?: string | null
+  beerAbv?: number | null
+  beerIbu?: number | null
+  beerEbc?: number | null
+  resolvedBeer?: ResolvedBeer
 }
 
 export class StorageVessel {
@@ -61,6 +68,12 @@ export class StorageVessel {
   private _kegIdentifier: string | null
   private _fillCount: number
   private _carbonationVolumesTarget: number | null
+  private _beerName: string
+  private _beerStyle: string
+  private _beerAbv: number | null
+  private _beerIbu: number | null
+  private _beerEbc: number | null
+  private _resolvedBeer: ResolvedBeer
 
   constructor({
     id = '',
@@ -85,7 +98,13 @@ export class StorageVessel {
     batchName = null,
     kegIdentifier = null,
     fillCount = 1,
-    carbonationVolumesTarget = null
+    carbonationVolumesTarget = null,
+    beerName = null,
+    beerStyle = null,
+    beerAbv = null,
+    beerIbu = null,
+    beerEbc = null,
+    resolvedBeer = emptyResolvedBeer()
   }: StorageVesselParams = {}) {
     this._id = id
     this._batchId = batchId
@@ -110,6 +129,12 @@ export class StorageVessel {
     this._kegIdentifier = kegIdentifier ?? null
     this._fillCount = fillCount ?? 1
     this._carbonationVolumesTarget = carbonationVolumesTarget ?? null
+    this._beerName = beerName ?? ''
+    this._beerStyle = beerStyle ?? ''
+    this._beerAbv = beerAbv ?? null
+    this._beerIbu = beerIbu ?? null
+    this._beerEbc = beerEbc ?? null
+    this._resolvedBeer = resolvedBeer
   }
 
   static fromJson(v: Record<string, unknown>): StorageVessel {
@@ -136,7 +161,13 @@ export class StorageVessel {
       batchName: (v.batchName as string | null) ?? null,
       kegIdentifier: (v.kegIdentifier as string | null) ?? null,
       fillCount: (v.fillCount as number) ?? 1,
-      carbonationVolumesTarget: (v.carbonationVolumesTarget as number | null) ?? null
+      carbonationVolumesTarget: (v.carbonationVolumesTarget as number | null) ?? null,
+      beerName: (v.beerName as string | null) ?? null,
+      beerStyle: (v.beerStyle as string | null) ?? null,
+      beerAbv: (v.beerAbv as number | null) ?? null,
+      beerIbu: (v.beerIbu as number | null) ?? null,
+      beerEbc: (v.beerEbc as number | null) ?? null,
+      resolvedBeer: parseResolvedBeer(v.resolvedBeer)
     })
   }
 
@@ -156,7 +187,12 @@ export class StorageVessel {
       v1.bottlesRemaining === v2.bottlesRemaining &&
       v1.status === v2.status &&
       v1.location === v2.location &&
-      v1.notes === v2.notes
+      v1.notes === v2.notes &&
+      v1.beerName === v2.beerName &&
+      v1.beerStyle === v2.beerStyle &&
+      v1.beerAbv === v2.beerAbv &&
+      v1.beerIbu === v2.beerIbu &&
+      v1.beerEbc === v2.beerEbc
     )
   }
 
@@ -179,7 +215,12 @@ export class StorageVessel {
       bottlesRemaining: this.bottlesRemaining,
       status: this.status,
       location: this.location,
-      notes: this.notes
+      notes: this.notes,
+      beerName: this.beerName || null,
+      beerStyle: this.beerStyle || null,
+      beerAbv: this.beerAbv ?? null,
+      beerIbu: this.beerIbu ?? null,
+      beerEbc: this.beerEbc ?? null
     }
   }
 
@@ -259,6 +300,24 @@ export class StorageVessel {
   get carbonationVolumesTarget() {
     return this._carbonationVolumesTarget
   }
+  get beerName() {
+    return this._beerName
+  }
+  get beerStyle() {
+    return this._beerStyle
+  }
+  get beerAbv() {
+    return this._beerAbv
+  }
+  get beerIbu() {
+    return this._beerIbu
+  }
+  get beerEbc() {
+    return this._beerEbc
+  }
+  get resolvedBeer() {
+    return this._resolvedBeer
+  }
 
   set id(v: string) {
     this._id = v
@@ -319,5 +378,20 @@ export class StorageVessel {
   }
   set batchName(v: string | null) {
     this._batchName = v
+  }
+  set beerName(v: string) {
+    this._beerName = v
+  }
+  set beerStyle(v: string) {
+    this._beerStyle = v
+  }
+  set beerAbv(v: number | null) {
+    this._beerAbv = v
+  }
+  set beerIbu(v: number | null) {
+    this._beerIbu = v
+  }
+  set beerEbc(v: number | null) {
+    this._beerEbc = v
   }
 }

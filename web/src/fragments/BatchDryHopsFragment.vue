@@ -37,12 +37,12 @@
             <td>{{ h.completedAt ? formatDate(h.completedAt) : '—' }}</td>
             <td class="row q-gutter-xs">
               <app-button
-                v-if="h.triggeredAt && !h.completedAt"
                 type="button"
                 variant="positive" dense
-                :disabled="disabled"
-
-                title="Mark completed"
+                :disabled="disabled || !h.triggeredAt || !!h.completedAt"
+                :title="completeReason(h) || 'Mark completed'"
+                :aria-label="completeReason(h) ? 'Mark completed. ' + completeReason(h) : 'Mark completed'"
+                data-testid="dry-hop-complete"
                 @click="completeDryHop(h.id)"
               ><q-icon name="check_circle" /></app-button>
               <app-button
@@ -143,6 +143,13 @@ const triggerGravityDisplay = computed({
       : config.isGravitySG ? value : platoToGravity(value)
   }
 })
+
+// Why a dry hop cannot be marked completed right now; empty when it can.
+function completeReason(h: DryHop): string {
+  if (h.completedAt) return 'Already completed'
+  if (!h.triggeredAt) return 'Not added yet'
+  return ''
+}
 
 function triggerLabel(h: DryHop): string {
   if (h.triggerMethod === 'gravity_level' && h.triggerGravity != null) {

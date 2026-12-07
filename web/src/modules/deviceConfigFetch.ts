@@ -135,7 +135,7 @@ export async function fetchDeviceConfigV1(
     data.status = status
     device.mdns = detectMdns(status)
     device.chipFamily = detectPlatform(status)
-    device.deviceType = detectDeviceType(status)
+    device.deviceType = detectDeviceType(status) || device.deviceType || ''
 
     const authorization = 'Authorization: Bearer ' + status.id
     const config = await proxyRequest('GET', device.url + 'api/config', authorization, '')

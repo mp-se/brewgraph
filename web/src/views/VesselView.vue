@@ -155,6 +155,75 @@
             </div>
           </template>
 
+          <div class="col-md-12" data-testid="vessel-beer-section">
+            <p class="text-subtitle2 q-mb-none">Beer information</p>
+            <p v-if="batchLinked" class="text-caption text-grey-7" data-testid="vessel-beer-source">
+              Beer information comes from batch {{ linkedBatchName }}.
+            </p>
+          </div>
+          <div class="col-md-6">
+            <AppTextInput
+              v-model="vessel.beerName"
+              label="Beer name"
+              maxlength="60"
+              :help="beerFieldsReason"
+              :disabled="global.disabled || batchLinked"
+              data-testid="vessel-beer-name"
+            />
+          </div>
+          <div class="col-md-6">
+            <AppTextInput
+              v-model="vessel.beerStyle"
+              label="Style"
+              maxlength="60"
+              :help="beerFieldsReason"
+              :disabled="global.disabled || batchLinked"
+              data-testid="vessel-beer-style"
+            />
+          </div>
+          <div class="col-md-4">
+            <AppInputNumber
+              v-model="vessel.beerAbv"
+              width="5"
+              label="ABV"
+              unit="%"
+              min="0"
+              max="100"
+              step="0.1"
+              :help="beerFieldsReason"
+              :disabled="global.disabled || batchLinked"
+              data-testid="vessel-beer-abv"
+            />
+          </div>
+          <div class="col-md-4">
+            <AppInputNumber
+              v-model="vessel.beerIbu"
+              width="5"
+              label="IBU"
+              unit=""
+              min="0"
+              max="1000"
+              step="1"
+              :help="beerFieldsReason"
+              :disabled="global.disabled || batchLinked"
+              data-testid="vessel-beer-ibu"
+            />
+          </div>
+          <div class="col-md-4">
+            <AppInputNumber
+              v-model="vessel.beerEbc"
+              width="5"
+              label="EBC"
+              unit=""
+              min="0"
+              max="1000"
+              step="1"
+              :help="beerFieldsReason"
+              :disabled="global.disabled || batchLinked"
+              data-testid="vessel-beer-ebc"
+            />
+          </div>
+
           <div class="col-md-12">
             <AppTextInput v-model="vessel.notes" label="Notes" help="" :disabled="global.disabled" />
           </div>
@@ -327,8 +396,8 @@
               </app-button>
             </router-link>
             <EmptyVesselButton
-              v-if="!isNew()"
               :vessel="vessel"
+              :unsaved="isNew()"
               :disabled="global.disabled"
               @emptied="onEmptied"
             />
@@ -491,6 +560,24 @@ const batchOptions = computed(() => {
   return opts
 })
 
+const batchLinked = computed(() => !!vessel.value?.batchId)
+const linkedBatchName = computed(
+  () =>
+    batchStore.batchList.find((b) => b.id === vessel.value?.batchId)?.name ||
+    vessel.value?.batchName ||
+    'the linked batch'
+)
+const beerFieldsReason = computed(() => (batchLinked.value ? 'Linked to a batch' : ''))
+
+// A clean vessel holds no beer and loses its own beer information on the server, so entering
+// a beer name makes it a filled one.
+watch(
+  () => vessel.value?.beerName,
+  (beerName) => {
+    if (beerName && vessel.value?.status === 'clean') vessel.value.status = 'filled'
+  }
+)
+
 watch(
   () => vessel.value?.batchId,
   (newBatchId) => {
@@ -499,7 +586,8 @@ watch(
     // user has already picked another status.
     if (isNew()) {
       if (newBatchId && vessel.value.status === 'clean') vessel.value.status = 'filled'
-      else if (!newBatchId && vessel.value.status === 'filled') vessel.value.status = 'clean'
+      else if (!newBatchId && vessel.value.status === 'filled' && !vessel.value.beerName)
+        vessel.value.status = 'clean'
     }
     if (!newBatchId) return
     if (!vessel.value.name) {

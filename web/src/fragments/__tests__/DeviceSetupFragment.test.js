@@ -72,14 +72,17 @@ describe('DeviceSetupFragment', () => {
       expect(copyButtons(wrapper)).toHaveLength(4)
     })
 
-    it('shows <token> without copy buttons while the token is only a placeholder', () => {
+    it('shows <token> with locked copy buttons while the token is only a placeholder', () => {
       const wrapper = mount(DeviceSetupFragment, {
         props: { deviceType: 'ispindel', token: '<token>', hasReadings: false }
       })
       expect(wrapper.find('[data-variant="query"] code').text()).toBe(`${origin}/ingest/ispindel?token=<token>`)
       expect(wrapper.find('[data-variant="path"] code').text()).toBe(`${origin}/ingest/ispindel/<token>`)
-      expect(wrapper.find('[data-variant="query"] button').exists()).toBe(false)
-      expect(wrapper.find('[data-variant="path"] button').exists()).toBe(false)
+      for (const variant of ['query', 'path']) {
+        const copy = wrapper.find(`[data-variant="${variant}"] button`)
+        expect(copy.attributes('disabled')).toBeDefined()
+        expect(copy.attributes('title')).toBe('No token yet, save first')
+      }
     })
 
     it.each(['kegmon', 'chamber_controller'])('leaves %s setup unchanged', (type) => {

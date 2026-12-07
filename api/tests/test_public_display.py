@@ -280,12 +280,86 @@ def test_deleted_batch_hides_its_serving_and_bottle_projection(root_client):
         bottles = root_client.get("/b")
 
     assert taps.status_code == 200
-    assert taps.json() == [
-        {"tapName": "Tap 4", "serving": None},
-        {"tapName": "Tap 5", "serving": None},
-    ]
+    first, second = taps.json()
+    # The keg stays on tap as a vessel with no beer information: none of the deleted batch's
+    # recipe data is shown and the vessel's name stands in for the beer name.
+    assert first["beerName"] == "Private keg name"
+    assert first["serving"] is not None
+    assert not {"style", "abv", "ibu", "ebc"} & set(first)
+    assert second == {"tapName": "Tap 5", "serving": None}
     assert bottles.status_code == 200
     assert bottles.json() == []
+
+
+def _add_batchless_vessels(own_beer: bool) -> None:
+    """A keg on a tap and a bottle vessel, neither with a batch."""
+    db = create_session()
+    try:
+        tap = Tap(name="Tap 1", tap_number=1)
+        db.add(tap)
+        db.flush()
+        beer = {"beer_name": "House Lager", "beer_style": "Helles", "beer_abv": 4.9,
+                "beer_ibu": 18.0, "beer_ebc": 6.0} if own_beer else {}
+        db.add_all([
+            StorageVessel(tap_id=tap.id, vessel_type="keg", name="Keg A",
+                          fill_date=date(2026, 9, 13), total_volume=20.0,
+                          volume_remaining=15.0, status="serving", **beer),
+            StorageVessel(vessel_type="bottles", name="Bottles A",
+                          fill_date=date(2026, 9, 13), total_volume=7.92,
+                          volume_remaining=5.94, bottle_volume=0.33, bottle_count=24,
+                          bottles_remaining=18, status="filled", **beer),
+        ])
+        db.commit()
+    finally:
+        db.close()
+
+
+def _get(root_client, path):
+    with patch("oss.routers.public_display.read_key", return_value=None), \
+         patch("oss.routers.public_display.write_key", return_value=True):
+        return root_client.get(path)
+
+
+def test_batchless_vessels_show_their_own_beer(root_client):
+    """A keg and a bottle vessel with no batch publish their own beer fields."""
+    test_init()
+    _add_batchless_vessels(own_beer=True)
+
+    tap = _get(root_client, "/t").json()[0]
+    assert (tap["beerName"], tap["style"], tap["abv"], tap["ibu"], tap["ebc"]) == (
+        "House Lager", "Helles", 4.9, 18.0, 6.0)
+    assert tap["serving"]["volumeRemaining"] == 15.0
+    bottle = _get(root_client, "/b").json()
+    assert [(b["beerName"], b["style"], b["bottlesRemaining"]) for b in bottle] == [
+        ("House Lager", "Helles", 18)]
+
+
+def test_batchless_vessels_without_a_beer_name(root_client):
+    """A batchless keg serves under its own name; a batchless bottle vessel is left out."""
+    test_init()
+    _add_batchless_vessels(own_beer=False)
+
+    tap = _get(root_client, "/t").json()[0]
+    assert tap["beerName"] == "Keg A"
+    assert tap["serving"] is not None
+    assert not {"style", "abv", "ibu", "ebc"} & set(tap)
+    assert _get(root_client, "/b").json() == []
+
+
+def test_a_linked_batch_wins_over_the_vessels_own_beer(root_client):
+    """While a batch is linked the vessel's own fields are ignored on the display."""
+    test_init()
+    _add_public_fixture()
+    db = create_session()
+    try:
+        db.query(StorageVessel).update({"beer_name": "Ignored", "beer_abv": 1.0})
+        db.commit()
+    finally:
+        db.close()
+
+    tap = _get(root_client, "/t").json()[0]
+    assert (tap["beerName"], tap["abv"]) == ("Hazy IPA", 6.2)
+    assert [b["beerName"] for b in _get(root_client, "/b").json()] == ["Hazy IPA"]
 
 
 def test_public_resources_use_separate_rate_limit_keys(root_client):

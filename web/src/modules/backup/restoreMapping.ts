@@ -112,7 +112,12 @@ export function mapVesselPayload(
     bottlesRemaining: clean ? 0 : vessel.bottlesRemaining,
     status: vessel.status,
     location: vessel.location,
-    notes: vessel.notes
+    notes: vessel.notes,
+    beerName: vessel.beerName ?? null,
+    beerStyle: vessel.beerStyle ?? null,
+    beerAbv: vessel.beerAbv ?? null,
+    beerIbu: vessel.beerIbu ?? null,
+    beerEbc: vessel.beerEbc ?? null
   }
 }
 

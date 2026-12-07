@@ -128,26 +128,29 @@
                   @click.prevent="deleteDevice(d.id, d.mdns)"
                 />
                 <AppRowAction
-                  v-if="batchStore.anyBatchesForDevice(d.chipId)"
                   kind="positive"
                   icon="inventory_2"
                   label="Show batches for this device"
+                  :reason="batchStore.anyBatchesForDevice(d.chipId) ? '' : 'No batches for this device'"
                   :to="{ name: 'batch-list', query: { chipId: d.chipId } }"
                   :disable="global.disabled"
+                  data-testid="device-batches-action"
                 />
                 <AppRowAction
-                  v-if="d.url.length > 7"
                   icon="link"
                   label="Open device UI"
+                  :reason="d.url.length > 7 ? '' : 'No device URL set'"
                   :disable="global.disabled"
+                  data-testid="device-open-ui-action"
                   @click="openUrl(d.url)"
                 />
                 <AppRowAction
-                  v-if="devicesWithLog.includes(d.chipId, 0)"
                   icon="description"
                   label="Show device log"
+                  :reason="devicesWithLog.includes(d.chipId, 0) ? '' : 'No log for this device'"
                   :to="{ name: 'device-log', params: { id: d.chipId } }"
                   :disable="global.disabled"
+                  data-testid="device-log-action"
                 />
               </AppRowActions>
             </td>
@@ -495,7 +498,7 @@ async function detectDeviceType(url) {
     device.chipFamily = detectPlatform(status)
     device.deviceType = detectDeviceTypeFromStatus(status)
 
-    if (device.chipId != '') {
+    if (device.chipId != '' && device.deviceType != '') {
       const success = await deviceStore.addDevice(device)
       if (success) {
         global.messageSuccess = 'Saved device ' + device.mdns
@@ -503,7 +506,8 @@ async function detectDeviceType(url) {
         global.messageError = 'Failed to save device, it might already exist.'
       }
     } else {
-      global.messageError = 'Unable to detect device type for ' + device.mdns
+      global.messageError =
+        'Unable to detect device type for ' + (device.mdns || url) + '; add it manually and choose a type'
     }
   } catch {
     global.messageError = 'Failed to fetch data from device, is it turned on ?'

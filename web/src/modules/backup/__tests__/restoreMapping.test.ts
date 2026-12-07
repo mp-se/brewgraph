@@ -212,6 +212,39 @@ describe('backup restore mapping', () => {
         new Map([['t-old', 't-new']])
       )
     ).toMatchObject({ batchId: null, tapId: null, volumeRemaining: 0, bottlesRemaining: 0 })
+    const own = {
+      id: 'v-old',
+      batchId: '',
+      tapId: null,
+      vesselNumber: null,
+      vesselType: 'keg',
+      name: 'Keg',
+      fillDate: '2026-01-01',
+      totalVolume: 19,
+      volumeRemaining: 4,
+      bottleVolume: null,
+      bottleCount: null,
+      bottlesRemaining: null,
+      status: 'filled',
+      location: '',
+      notes: '',
+      pourEvents: []
+    }
+    // A backup written before the vessel carried its own beer restores with the fields empty.
+    expect(mapVesselPayload(own, new Map(), new Map())).toMatchObject({
+      beerName: null,
+      beerStyle: null,
+      beerAbv: null,
+      beerIbu: null,
+      beerEbc: null
+    })
+    expect(
+      mapVesselPayload(
+        { ...own, beerName: 'House Lager', beerStyle: 'Helles', beerAbv: 4.9, beerIbu: 18, beerEbc: 6 },
+        new Map(),
+        new Map()
+      )
+    ).toMatchObject({ beerName: 'House Lager', beerStyle: 'Helles', beerAbv: 4.9, beerIbu: 18, beerEbc: 6 })
     expect(mapPourEvent({
       id: 'pour-old',
       vesselId: 'v-old',

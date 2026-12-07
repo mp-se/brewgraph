@@ -10,7 +10,7 @@
 """StorageVessel Pydantic schemas."""
 import uuid
 from datetime import date, datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -48,6 +48,19 @@ def _check_vessel_quantities(
         raise ValueError("bottlesRemaining must not exceed bottleCount")
 
 
+class ResolvedBeer(BaseModel):
+    """The beer a vessel shows, read-only: its live batch's values, else its own fields."""
+
+    model_config = ConfigDict(from_attributes=True, alias_generator=to_camel, populate_by_name=True)
+
+    name: Optional[str] = None
+    style: Optional[str] = None
+    abv: Optional[float] = None
+    ibu: Optional[float] = None
+    ebc: Optional[float] = None
+    source: Literal["batch", "vessel", "none"] = "none"
+
+
 class StorageVesselBase(BaseModel):
     """Shared fields for all storage vessel schemas."""
 
@@ -70,10 +83,17 @@ class StorageVesselBase(BaseModel):
     status: VesselStatus = VesselStatus.FILLED
     location: Optional[str] = Field(default=None, max_length=100)
     notes: Optional[str] = Field(default=None, max_length=200)
+    # The vessel's own beer, used while no batch is linked (see oss.services.vessel_beer).
+    beer_name: Optional[str] = Field(default=None, max_length=60)
+    beer_style: Optional[str] = Field(default=None, max_length=60)
+    beer_abv: Optional[float] = Field(default=None, ge=0)
+    beer_ibu: Optional[float] = Field(default=None, ge=0)
+    beer_ebc: Optional[float] = Field(default=None, ge=0)
 
     _quantise_volumes = quantised(
         "total_volume", "volume_remaining", "bottle_volume", quantity="volume"
     )
+    _quantise_beer_abv = quantised("beer_abv", quantity="percent")
 
     @model_validator(mode="after")
     def _check_quantities(self) -> "StorageVesselBase":
@@ -172,6 +192,11 @@ class StorageVesselUpdate(BaseModel):
     conditioning_temp: Optional[float] = None
     carbonation_volumes_target: Optional[float] = None
     keg_identifier: Optional[str] = Field(default=None, max_length=60)
+    beer_name: Optional[str] = Field(default=None, max_length=60)
+    beer_style: Optional[str] = Field(default=None, max_length=60)
+    beer_abv: Optional[float] = Field(default=None, ge=0)
+    beer_ibu: Optional[float] = Field(default=None, ge=0)
+    beer_ebc: Optional[float] = Field(default=None, ge=0)
 
     _quantise_volumes = quantised(
         "total_volume", "volume_remaining", "bottle_volume", quantity="volume"
@@ -180,6 +205,7 @@ class StorageVesselUpdate(BaseModel):
         "serving_temp_min", "serving_temp_max", "conditioning_temp", quantity="temperature"
     )
     _quantise_priming_sugar = quantised("priming_sugar_amount", quantity="mass")
+    _quantise_beer_abv = quantised("beer_abv", quantity="percent")
 
     @model_validator(mode="after")
     def _check_quantities(self) -> "StorageVesselUpdate":
@@ -210,6 +236,8 @@ class StorageVesselResponse(StorageVesselBase):
     carbonation_volumes_target: Optional[float] = None
     keg_identifier: Optional[str] = Field(default=None, max_length=60)
     fill_count: int = 1
+    # Read-only; read from the vessel's `resolved_beer` (see `oss.vessel_beer`).
+    resolved_beer: ResolvedBeer = ResolvedBeer()
 
     _quantise_temps = quantised(
         "serving_temp_min", "serving_temp_max", "conditioning_temp", quantity="temperature"

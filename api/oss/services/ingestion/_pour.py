@@ -13,7 +13,7 @@ import math
 from datetime import UTC, datetime
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from core.enums import TempType
@@ -73,11 +73,11 @@ class _PourIngestionMixin:
             created_at=datetime.now(UTC),
         ))
 
-    def _active_vessel_with_batch(self, tap: Tap) -> StorageVessel:
-        """The tap's active vessel; a vessel with no batch is ignored like no vessel."""
+    def _active_vessel(self, tap: Tap) -> StorageVessel:
+        """The tap's active vessel, with or without a batch; no vessel means nothing to update."""
         vessel = self.find_active_vessel_for_tap(tap)
-        if vessel is None or vessel.batch_id is None:
-            raise NoActiveVesselError(f"No active vessel with a batch on tap id={tap.id}")
+        if vessel is None:
+            raise NoActiveVesselError(f"No active vessel on tap id={tap.id}")
         return vessel
 
     def write_pour(self, tap: Tap, payload: dict) -> Optional[PourEvent]:
@@ -89,7 +89,7 @@ class _PourIngestionMixin:
             ).first()
             if existing is not None:
                 return existing
-        vessel = self._active_vessel_with_batch(tap)
+        vessel = self._active_vessel(tap)
         previous = vessel.volume_remaining
         volume, max_volume = self._vessel_levels(payload)
         pour_reported = payload.get("pour") is not None
@@ -115,6 +115,11 @@ class _PourIngestionMixin:
             is_manual=False,
         )
         self._db.add(event)
+        self._db.execute(
+            update(Tap).where(Tap.id == tap.id).values(
+                total_volume_poured=Tap.total_volume_poured + pour_amount
+            )
+        )
         try:
             self._db.commit()
         except IntegrityError:

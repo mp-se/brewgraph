@@ -460,6 +460,50 @@ describe('StorageVessel - conditioningDays', () => {
     expect(v.toJson().conditioningDays).toBeNull()
   })
 
+  it('round-trips the own beer fields and reads the resolved beer', () => {
+    const v = StorageVessel.fromJson({
+      id: 'v1',
+      vesselType: 'keg',
+      name: 'X',
+      totalVolume: 1,
+      volumeRemaining: 1,
+      status: 'filled',
+      beerName: 'House Lager',
+      beerStyle: 'Helles',
+      beerAbv: 4.9,
+      beerIbu: 18,
+      beerEbc: 6,
+      resolvedBeer: { name: 'House Lager', style: 'Helles', abv: 4.9, ibu: 18, ebc: 6, source: 'vessel' }
+    })
+    expect(v.resolvedBeer.source).toBe('vessel')
+    expect(v.toJson()).toMatchObject({
+      beerName: 'House Lager',
+      beerStyle: 'Helles',
+      beerAbv: 4.9,
+      beerIbu: 18,
+      beerEbc: 6
+    })
+  })
+
+  it('sends empty own beer fields as null and reads a missing resolved beer as none', () => {
+    const v = new StorageVessel({ name: 'Keg 1' })
+    expect(v.toJson()).toMatchObject({
+      beerName: null,
+      beerStyle: null,
+      beerAbv: null,
+      beerIbu: null,
+      beerEbc: null
+    })
+    expect(v.resolvedBeer.source).toBe('none')
+  })
+
+  it('treats a changed own beer field as a change', () => {
+    const a = new StorageVessel({ name: 'Keg 1' })
+    const b = new StorageVessel({ name: 'Keg 1', beerAbv: 5 })
+    expect(StorageVessel.compare(a, new StorageVessel({ name: 'Keg 1' }))).toBe(true)
+    expect(StorageVessel.compare(a, b)).toBe(false)
+  })
+
   it('sends a null batch for a vessel that holds none (an empty vessel)', () => {
     expect(new StorageVessel({ name: 'Keg 1' }).toJson().batchId).toBeNull()
     expect(new StorageVessel({ name: 'Keg 1', batchId: 'b1' }).toJson().batchId).toBe('b1')

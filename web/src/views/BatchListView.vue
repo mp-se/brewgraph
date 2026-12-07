@@ -118,26 +118,26 @@
                   @click.prevent="deleteBatch(b.id, b.name)"
                 />
                 <AppRowAction
-                  v-if="b.gravityCount > 0"
                   kind="positive"
                   icon="show_chart"
                   label="View gravity graph"
+                  :reason="b.gravityCount > 0 ? '' : 'No gravity readings'"
                   :to="{ name: 'batch-gravity-graph', params: { id: b.id } }"
                   data-testid="gravity-graph-action"
                 />
                 <AppRowAction
-                  v-if="b.pressureCount > 0"
                   kind="warning"
                   icon="show_chart"
                   label="View pressure graph"
+                  :reason="b.pressureCount > 0 ? '' : 'No pressure readings'"
                   :to="{ name: 'batch-pressure-graph', params: { id: b.id } }"
                   data-testid="pressure-graph-action"
                 />
                 <AppRowAction
-                  v-if="b.temperatureCount > 0"
                   kind="info"
                   icon="show_chart"
                   label="View temperature graph"
+                  :reason="b.temperatureCount > 0 ? '' : 'No temperature readings'"
                   :to="{ name: 'batch-temp-chart', params: { id: b.id } }"
                   data-testid="temperature-graph-action"
                 />
@@ -155,26 +155,20 @@
                       <q-item v-close-popup clickable :disable="global.disabled" @click="unarchiveBatch(b.id)" data-testid="batch-unarchive-menu-action"><q-item-section avatar><q-icon name="unarchive" /></q-item-section><q-item-section>Unarchive batch</q-item-section></q-item>
                     </template>
                     <q-item v-close-popup clickable :disable="global.disabled" @click="exportBatchJson(b.id)" data-testid="batch-export-json-menu-action"><q-item-section avatar><q-icon name="data_object" /></q-item-section><q-item-section>Export batch JSON</q-item-section></q-item>
-                    <div v-if="b.gravityCount > 0 || b.pressureCount > 0 || b.temperatureCount > 0 || vesselCountForBatch(b.id) > 0" class="batch-list-actions__menu-separator" />
-                    <template v-if="b.gravityCount > 0">
-                      <div class="batch-list-actions__menu-heading">Gravity</div>
-                      <q-item v-close-popup clickable :to="{ name: 'batch-gravity-list', params: { id: b.id } }"><q-item-section avatar><q-icon name="list" /></q-item-section><q-item-section>View readings</q-item-section></q-item>
-                      <q-item v-close-popup clickable @click="exportBatchGravityCSV(b.id)"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export gravity CSV</q-item-section></q-item>
-                    </template>
-                    <div v-if="b.gravityCount > 0 && (b.pressureCount > 0 || b.temperatureCount > 0 || vesselCountForBatch(b.id) > 0)" class="batch-list-actions__menu-separator" />
-                    <template v-if="b.pressureCount > 0">
-                      <div class="batch-list-actions__menu-heading">Pressure</div>
-                      <q-item v-close-popup clickable :to="{ name: 'batch-pressure-list', params: { id: b.id } }"><q-item-section avatar><q-icon name="list" /></q-item-section><q-item-section>View readings</q-item-section></q-item>
-                      <q-item v-close-popup clickable @click="exportBatchPressureCSV(b.id)"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export pressure CSV</q-item-section></q-item>
-                    </template>
-                    <div v-if="b.pressureCount > 0 && (b.temperatureCount > 0 || vesselCountForBatch(b.id) > 0)" class="batch-list-actions__menu-separator" />
-                    <template v-if="b.temperatureCount > 0">
-                      <div class="batch-list-actions__menu-heading">Temperature</div>
-                      <q-item v-close-popup clickable :to="{ name: 'batch-temp-list', params: { id: b.id } }"><q-item-section avatar><q-icon name="list" /></q-item-section><q-item-section>View readings</q-item-section></q-item>
-                      <q-item v-close-popup clickable @click="exportBatchTemperatureCSV(b.id)"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export temperature CSV</q-item-section></q-item>
-                    </template>
-                    <div v-if="b.temperatureCount > 0 && vesselCountForBatch(b.id) > 0" class="batch-list-actions__menu-separator" />
-                    <q-item v-if="vesselCountForBatch(b.id) > 0" v-close-popup clickable :to="{ name: 'vessel-list', query: { batchId: b.id } }"><q-item-section avatar><q-icon name="liquor" /></q-item-section><q-item-section>View vessels</q-item-section></q-item>
+                    <div class="batch-list-actions__menu-separator" />
+                    <div class="batch-list-actions__menu-heading">Gravity</div>
+                    <q-item v-close-popup clickable :disable="b.gravityCount <= 0" :title="b.gravityCount > 0 ? undefined : 'No gravity readings'" :aria-label="b.gravityCount > 0 ? undefined : 'View gravity readings: No gravity readings'" :to="{ name: 'batch-gravity-list', params: { id: b.id } }" data-testid="batch-gravity-readings-menu-action"><q-item-section avatar><q-icon name="list" /></q-item-section><q-item-section>View readings</q-item-section></q-item>
+                    <q-item v-close-popup clickable :disable="b.gravityCount <= 0" :title="b.gravityCount > 0 ? undefined : 'No gravity readings'" :aria-label="b.gravityCount > 0 ? undefined : 'Export gravity CSV: No gravity readings'" @click="exportBatchGravityCSV(b.id)"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export gravity CSV</q-item-section></q-item>
+                    <div class="batch-list-actions__menu-separator" />
+                    <div class="batch-list-actions__menu-heading">Pressure</div>
+                    <q-item v-close-popup clickable :disable="b.pressureCount <= 0" :title="b.pressureCount > 0 ? undefined : 'No pressure readings'" :aria-label="b.pressureCount > 0 ? undefined : 'View pressure readings: No pressure readings'" :to="{ name: 'batch-pressure-list', params: { id: b.id } }" data-testid="batch-pressure-readings-menu-action"><q-item-section avatar><q-icon name="list" /></q-item-section><q-item-section>View readings</q-item-section></q-item>
+                    <q-item v-close-popup clickable :disable="b.pressureCount <= 0" :title="b.pressureCount > 0 ? undefined : 'No pressure readings'" :aria-label="b.pressureCount > 0 ? undefined : 'Export pressure CSV: No pressure readings'" @click="exportBatchPressureCSV(b.id)"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export pressure CSV</q-item-section></q-item>
+                    <div class="batch-list-actions__menu-separator" />
+                    <div class="batch-list-actions__menu-heading">Temperature</div>
+                    <q-item v-close-popup clickable :disable="b.temperatureCount <= 0" :title="b.temperatureCount > 0 ? undefined : 'No temperature readings'" :aria-label="b.temperatureCount > 0 ? undefined : 'View temperature readings: No temperature readings'" :to="{ name: 'batch-temp-list', params: { id: b.id } }" data-testid="batch-temperature-readings-menu-action"><q-item-section avatar><q-icon name="list" /></q-item-section><q-item-section>View readings</q-item-section></q-item>
+                    <q-item v-close-popup clickable :disable="b.temperatureCount <= 0" :title="b.temperatureCount > 0 ? undefined : 'No temperature readings'" :aria-label="b.temperatureCount > 0 ? undefined : 'Export temperature CSV: No temperature readings'" @click="exportBatchTemperatureCSV(b.id)"><q-item-section avatar><q-icon name="download" /></q-item-section><q-item-section>Export temperature CSV</q-item-section></q-item>
+                    <div class="batch-list-actions__menu-separator" />
+                    <q-item v-close-popup clickable :disable="vesselCountForBatch(b.id) <= 0" :title="vesselCountForBatch(b.id) > 0 ? undefined : 'No vessels for this batch'" :aria-label="vesselCountForBatch(b.id) > 0 ? undefined : 'View vessels: No vessels for this batch'" :to="{ name: 'vessel-list', query: { batchId: b.id } }" data-testid="batch-vessels-menu-action"><q-item-section avatar><q-icon name="liquor" /></q-item-section><q-item-section>View vessels</q-item-section></q-item>
                   </q-list>
                   </q-menu>
                 </AppRowAction>

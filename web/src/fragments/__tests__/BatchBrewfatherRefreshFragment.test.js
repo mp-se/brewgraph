@@ -59,9 +59,9 @@ const fullBatch = {
   yeastTempMin: 1, yeastTempMax: 2, yeastFlocculation: 'low', yeastType: 'ale'
 }
 
-function mountFragment(current = {}) {
+function mountFragment(current = {}, extra = {}) {
   return mount(BatchBrewfatherRefreshFragment, {
-    props: { batchId: 'b1', brewfatherBatchId: 'bf1', current }
+    props: { batchId: 'b1', brewfatherBatchId: 'bf1', current, ...extra }
   })
 }
 
@@ -106,7 +106,17 @@ describe('BatchBrewfatherRefreshFragment', () => {
     const wrapper = mountFragment({ ...fullBatch, notes: 'n\nAdditional yeast: Brett C (Omega)' })
     await open(wrapper)
     expect(wrapper.find('[data-testid="brewfather-refresh-nothing"]').text()).toBe('Nothing to update')
-    expect(wrapper.find('[data-testid="brewfather-refresh-apply"]').exists()).toBe(false)
+    const apply = wrapper.find('[data-testid="brewfather-refresh-apply"]')
+    expect(apply.attributes('disabled')).toBeDefined()
+    expect(apply.attributes('title')).toBe('Nothing to update')
+  })
+
+  it('locks the trigger with its reason, and is enabled without one', () => {
+    const locked = mountFragment({}, { reason: 'The batch is archived' })
+    const trigger = locked.find('[data-testid="brewfather-refresh-button"]')
+    expect(trigger.attributes('disabled')).toBeDefined()
+    expect(trigger.attributes('title')).toBe('The batch is archived')
+    expect(mountFragment({}).find('[data-testid="brewfather-refresh-button"]').attributes('disabled')).toBeUndefined()
   })
 
   it('writes only the offered fields in one update and reports them', async () => {
@@ -163,7 +173,7 @@ describe('BatchBrewfatherRefreshFragment', () => {
     expect(wrapper.find('[data-testid="brewfather-refresh-error"]').text()).toBe(
       'Brewfather keys are not defined, unable to fetch data.'
     )
-    expect(wrapper.find('[data-testid="brewfather-refresh-apply"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="brewfather-refresh-apply"]').attributes('disabled')).toBeDefined()
   })
 
   it('leaves the batch unchanged when the write is refused', async () => {

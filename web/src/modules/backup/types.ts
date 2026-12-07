@@ -171,6 +171,12 @@ export interface BrewGraphVesselRecord {
   status: string
   location: string
   notes: string
+  /** The vessel's own beer information; absent in backups written before it existed. */
+  beerName?: string | null
+  beerStyle?: string | null
+  beerAbv?: number | null
+  beerIbu?: number | null
+  beerEbc?: number | null
   pourEvents: BrewGraphPourEventRecord[]
   temperatureReadings?: BrewGraphVesselTempReading[]
   pressureReadings?: BrewGraphVesselPressureReading[]

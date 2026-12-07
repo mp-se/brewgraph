@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import DeviceView from '../DeviceView.vue'
-import { Device } from '@/modules/classes'
+import { Device, deviceTypeOptions } from '@/modules/classes'
 
 // Create pinia mocks using vi.hoisted so they're defined before vi.mock calls
 const piniaMocks = vi.hoisted(() => ({
@@ -503,12 +503,78 @@ describe('DeviceView - Enhanced', () => {
     })
   })
 
+  describe('Required device type', () => {
+    const REGISTERED = ['ispindel', 'gravitymon', 'gravitymon_gateway', 'pressuremon', 'chamber_controller', 'kegmon']
+
+    it('offers only registered types, with no empty choice', () => {
+      expect(deviceTypeOptions.map((o) => o.value).sort()).toEqual([...REGISTERED].sort())
+    })
+
+    it('shows an inline message and does not submit a device without a type', async () => {
+      const wrapper = await createWrapper({ id: 'new' })
+      wrapper.vm.device = new Device({ name: 'Sensor', chipId: 'a1b2c3' })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="device-type-error"]').text()).toBe('Select a device type')
+      await wrapper.vm.save()
+      expect(piniaMocks.deviceStore.addDevice).not.toHaveBeenCalled()
+    })
+
+    describe('Fetch config button', () => {
+      const fetchButton = (wrapper) =>
+        wrapper.findAll('button').find((b) => b.text().includes('Fetch config'))
+
+      it('is visible but disabled with a reason while url or chip id is missing', async () => {
+        const wrapper = await createWrapper({ id: 'new' })
+        wrapper.vm.device = new Device({ name: 'S', deviceType: 'gravitymon' })
+        await flushPromises()
+        expect(fetchButton(wrapper).attributes('disabled')).toBeDefined()
+        expect(fetchButton(wrapper).attributes('title')).toContain('device URL')
+        expect(wrapper.find('[data-testid="fetch-config-reason"]').text()).toContain('chip ID')
+      })
+
+      it('is enabled without a reason when url and chip id are set', async () => {
+        const wrapper = await createWrapper({ id: 'new' })
+        wrapper.vm.device = new Device({
+          name: 'S', deviceType: 'gravitymon', chipId: 'a1b2c3', url: 'http://dev.local/'
+        })
+        await flushPromises()
+        expect(fetchButton(wrapper).attributes('disabled')).toBeUndefined()
+        expect(wrapper.find('[data-testid="fetch-config-reason"]').exists()).toBe(false)
+      })
+
+      it('is absent for iSpindel and for an unknown type', async () => {
+        const wrapper = await createWrapper({ id: 'new' })
+        for (const deviceType of ['ispindel', '']) {
+          wrapper.vm.device = new Device({
+            name: 'S', deviceType, chipId: 'a1b2c3', url: 'http://dev.local/'
+          })
+          await flushPromises()
+          expect(fetchButton(wrapper)).toBeUndefined()
+        }
+      })
+    })
+
+    it('posts a registered type once one is chosen', async () => {
+      const wrapper = await createWrapper({ id: 'new' })
+      wrapper.vm.device = new Device({ name: 'Sensor', chipId: 'a1b2c3' })
+      piniaMocks.deviceStore.addDevice.mockResolvedValueOnce(new Device({ id: 'd1', name: 'Sensor' }))
+      wrapper.vm.device.deviceType = 'kegmon'
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="device-type-error"]').exists()).toBe(false)
+      await wrapper.vm.save()
+      const sent = piniaMocks.deviceStore.addDevice.mock.calls[0][0]
+      expect(REGISTERED).toContain(sent.toJson().deviceType)
+    })
+  })
+
   describe('Save baseline', () => {
     it('keeps the dirty baseline clean through navigation after device creation', async () => {
       const router = (await import('@/modules/router')).default
       const wrapper = await createWrapper({ id: 'new' })
       const saved = new Device({ id: 'device-1', name: 'Sensor', chipId: 'a1b2c3' })
-      wrapper.vm.device = new Device({ name: 'Sensor', chipId: 'a1b2c3' })
+      wrapper.vm.device = new Device({ name: 'Sensor', chipId: 'a1b2c3', deviceType: 'gravitymon' })
       piniaMocks.deviceStore.addDevice.mockResolvedValue(saved)
       piniaMocks.global.deviceChanged = true
       router.push.mockImplementation(() => {
@@ -530,7 +596,12 @@ describe('DeviceView - Enhanced', () => {
       const saved = new Device({ id: 'device-1', name: 'Sensor', deviceColor: 'blue' })
       piniaMocks.deviceStore.getDevice.mockResolvedValue(saved)
       await flushPromises()
-      wrapper.vm.device = new Device({ id: 'device-1', name: 'Sensor', deviceColor: 'red' })
+      wrapper.vm.device = new Device({
+        id: 'device-1',
+        name: 'Sensor',
+        deviceType: 'gravitymon',
+        deviceColor: 'red'
+      })
       piniaMocks.deviceStore.updateDevice.mockResolvedValue(saved)
 
       await wrapper.vm.save()
@@ -772,7 +843,7 @@ describe('DeviceView - Enhanced', () => {
 
     it('shows a save spinner only while its mutation is pending', async () => {
       const wrapper = await createWrapper({ id: 'device-1' })
-      const device = new Device({ id: 'device-1', name: 'Sensor' })
+      const device = new Device({ id: 'device-1', name: 'Sensor', deviceType: 'gravitymon' })
       wrapper.vm.device = device
       wrapper.vm.deviceSaved = new Device({ id: 'device-1', name: 'Original' })
       let finishSave
@@ -803,6 +874,7 @@ describe('DeviceView - Enhanced', () => {
     it('shows a validation error and does not call the store when the form is invalid', async () => {
       const { validateCurrentForm } = await import('@/modules/utils')
       const wrapper = await createWrapper()
+      wrapper.vm.device = new Device({ name: 'Sensor', deviceType: 'gravitymon' })
       validateCurrentForm.mockReturnValueOnce(false)
 
       await wrapper.vm.save()
@@ -813,6 +885,7 @@ describe('DeviceView - Enhanced', () => {
 
     it('reports a failed create and always clears the saving state', async () => {
       const wrapper = await createWrapper()
+      wrapper.vm.device = new Device({ name: 'Sensor', deviceType: 'gravitymon' })
       piniaMocks.deviceStore.addDevice.mockResolvedValue(null)
 
       await wrapper.vm.save()
@@ -823,7 +896,7 @@ describe('DeviceView - Enhanced', () => {
 
     it('reports a failed update and always clears the saving state', async () => {
       const wrapper = await createWrapper({ id: 'device-1' })
-      const device = new Device({ id: 'device-1', name: 'Sensor' })
+      const device = new Device({ id: 'device-1', name: 'Sensor', deviceType: 'gravitymon' })
       wrapper.vm.device = device
       piniaMocks.deviceStore.updateDevice.mockResolvedValue(null)
 

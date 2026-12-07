@@ -38,7 +38,7 @@
               </div>
             </th>
             <th scope="col" class="col-sm-2">Location</th>
-            <th scope="col" class="col-sm-2">Batch</th>
+            <th scope="col" class="col-sm-2">Beer</th>
             <th scope="col" class="col-sm-2">Volume remaining</th>
             <th scope="col" class="col-sm-1">Actions</th>
           </tr>
@@ -59,7 +59,7 @@
               </span>
             </td>
             <td class="text-body1">{{ t.location || '—' }}</td>
-            <td class="text-body1">{{ getBatchName(getTappedVessel(t.id)) ?? '—' }}</td>
+            <td class="text-body1" data-testid="tap-beer">{{ getBeerName(getTappedVessel(t.id)) }}</td>
             <td>
               <template v-if="getTappedVessel(t.id)?.volumeRemaining != null">
                 <AppProgress
@@ -164,8 +164,9 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { config, global, tapStore, vesselStore, batchStore } from '@/modules/pinia'
+import { config, global, tapStore, vesselStore } from '@/modules/pinia'
 import { logDebug } from '@/ui'
+import { beerLabel } from '@/core/vessels/resolvedBeer'
 import { useSortableList } from '@/modules/useSortableList'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppRowAction from '@/components/AppRowAction.vue'
@@ -219,9 +220,9 @@ function cleaningDue(tap) {
   return days > config.tapLineCleaningIntervalDays
 }
 
-function getBatchName(vessel) {
-  if (!vessel?.batchId) return null
-  return batchStore.batchList.find((b) => b.id === vessel.batchId)?.name ?? null
+// A tap without a vessel shows a dash; a vessel shows its resolved beer, or "No batch".
+function getBeerName(vessel) {
+  return vessel ? beerLabel(vessel.resolvedBeer) : '—'
 }
 
 function tapVolumeProgress(vessel) {

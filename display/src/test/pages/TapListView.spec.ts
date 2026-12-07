@@ -90,6 +90,32 @@ describe('TapListView', () => {
     wrapper.unmount();
   });
 
+  it('serves a tap whose vessel has no batch under the vessel own beer, or its name', async () => {
+    const serving = {
+      servingSince: '2026-09-13T10:30:00Z', totalVolume: 19,
+      volumeRemaining: 5, volumePoured: 14, temperature: null,
+      temperatureAt: null, pressure: null, pressureAt: null, lastPour: null,
+    };
+    mockedAxios.get.mockImplementation((url: string) => Promise.resolve({
+      data: url === '/d'
+        ? { breweryName: 'B', logoUrl: null, theme: 'dark', primaryColor: null }
+        : [
+          { tapName: 'Tap 1', beerName: 'House Lager', style: 'Helles', abv: 4.9, serving },
+          { tapName: 'Tap 2', beerName: 'Loose keg', serving },
+        ],
+    }));
+    const wrapper = mount(TapListView);
+    await flushPromises();
+
+    const [own, named] = wrapper.findAll('article');
+    expect(own.find('h2').text()).toBe('House Lager');
+    expect(own.text()).toContain('4.9');
+    expect(own.text()).not.toContain('Available');
+    expect(named.find('h2').text()).toBe('Loose keg');
+    expect(named.text()).not.toContain('Available');
+    wrapper.unmount();
+  });
+
   it('shows no leading separator when ABV is missing', async () => {
     mockedAxios.get.mockImplementation((url: string) => Promise.resolve({
       data: url === '/d'

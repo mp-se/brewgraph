@@ -284,14 +284,18 @@ describe('BatchFermentationControlView', () => {
     )
   })
 
-  it('offers Advance to Next Step only when the status names a step', async () => {
+  it('enables Advance to Next Step only when the status names a step', async () => {
     const controlling = await mountWithStatus(status())
     expect(controlling.text()).toContain('Advance to Next Step')
+    expect(controlling.find('[data-testid="advance-step-button"]').attributes('disabled')).toBeUndefined()
 
     const idle = await mountWithStatus(
       status({ mode: 'R', reason: 'no_step_today', targetTemperature: null, stepId: null })
     )
-    expect(idle.text()).not.toContain('Advance to Next Step')
+    const advance = idle.find('[data-testid="advance-step-button"]')
+    expect(advance.exists()).toBe(true)
+    expect(advance.attributes('disabled')).toBeDefined()
+    expect(advance.attributes('title')).toBe('No step is running')
   })
 
   it('shows no status line while chamber control is off', async () => {

@@ -376,7 +376,19 @@ describe('BatchListView.vue', () => {
     const wrapper = mountWrapper()
     await nextTick()
 
-    expect(wrapper.findAll('[data-testid$="graph-action"]')).toHaveLength(0)
+    const graphs = wrapper.findAll('[data-testid$="graph-action"]')
+    expect(graphs.length).toBeGreaterThan(0)
+    const firstRow = wrapper.find('tbody tr')
+    for (const [id, reason] of [
+      ['gravity', 'No gravity readings'],
+      ['pressure', 'No pressure readings'],
+      ['temperature', 'No temperature readings']
+    ]) {
+      const action = firstRow.get(`[data-testid="${id}-graph-action"]`)
+      expect(action.attributes('disable')).toBeDefined()
+      expect(action.attributes('title')).toBe(reason)
+      expect(action.attributes('aria-label')).toContain(reason)
+    }
     expect(wrapper.findAll('[data-testid="batch-data-overflow-menu"]')).toHaveLength(2)
   })
 
@@ -416,7 +428,7 @@ describe('BatchListView.vue', () => {
     const wrapper = mountWrapper()
     await nextTick()
     const row = wrapper.findAll('tbody tr').find((r) => r.text().includes('B2'))
-    expect(row.findAll('[data-testid$="graph-action"]')).toHaveLength(0)
+    expect(row.findAll('[data-testid$="graph-action"]').every((a) => a.attributes('disable') !== undefined)).toBe(true)
 
     await row.find('[data-testid="batch-data-overflow-menu"]').trigger('click')
     await nextTick()

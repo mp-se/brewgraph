@@ -102,6 +102,9 @@
               :device-type-options="deviceTypeOptions"
               :device-color-options="deviceColorOptions"
             />
+            <div v-if="deviceTypeError" class="app-field-help text-negative" data-testid="device-type-error">
+              {{ deviceTypeError }}
+            </div>
           </div>
           <div class="col-md-6" v-show="device.isPressuremon || device.isChamber">
             <AppSelect
@@ -112,7 +115,7 @@
               :disabled="global.disabled"
             ></AppSelect>
           </div>
-          <div class="col-md-12" v-show="device.canFetchConfig">
+          <div class="col-md-12" v-show="device.supportsConfigFetch">
             <AppTextInput
               :model-value="configPayload()"
               readonly
@@ -168,7 +171,7 @@
             <app-button
               type="submit"
               variant="primary" class="app-width-2"
-              :disabled="global.disabled || isSaving || !deviceChanged() || !device.name || !!urlError"
+              :disabled="global.disabled || isSaving || !deviceChanged() || !device.name || !!deviceTypeError || !!urlError"
               :aria-busy="isSaving"
             >
               <span
@@ -187,7 +190,7 @@
           </div>
           <div class="col-md-12 app-button-row">
             <router-link
-              v-if="!isNew() && isGravityDevice"
+              v-if="isGravityDevice && !isNew()"
               :to="{ name: 'device-gravity-formula', params: { id: device.id } }"
             >
               <app-button
@@ -199,26 +202,43 @@
               </app-button>
             </router-link>
             <app-button
-              v-if="hasDirectDeviceToken"
+              v-else-if="isGravityDevice"
               type="button"
               variant="outline-secondary" class="app-width-2"
-              :disabled="global.disabled"
-              title="Regenerate API token. This immediately rotates the token and invalidates the previous device configuration."
-              aria-label="Regenerate API token. This immediately rotates the token and invalidates the previous device configuration."
+              data-testid="gravity-formula-link"
+              disabled
+              :title="SAVE_FIRST"
+              :aria-label="'Formula editor. ' + SAVE_FIRST"
+            >
+              <q-icon name="functions" /> Formula editor
+            </app-button>
+            <app-button
+              v-if="canIssueToken"
+              type="button"
+              variant="outline-secondary" class="app-width-2"
+              data-testid="regenerate-token-button"
+              :disabled="global.disabled || !hasDirectDeviceToken"
+              :title="hasDirectDeviceToken ? 'Regenerate API token. This immediately rotates the token and invalidates the previous device configuration.' : SAVE_FIRST"
+              :aria-label="hasDirectDeviceToken ? 'Regenerate API token. This immediately rotates the token and invalidates the previous device configuration.' : 'Regenerate token. ' + SAVE_FIRST"
               @click="regenToken"
             >
               <q-icon name="refresh" /> Regenerate token
             </app-button>
 
             <app-button
-              v-if="device.canFetchConfig"
+              v-if="device.supportsConfigFetch"
               type="button"
               variant="outline-secondary" class="app-width-2"
               @click="fetchConfigFromDevice()"
-              :disabled="global.disabled || device.url == '' || !!urlError"
+              :disabled="global.disabled || !device.configFetchReady || !!urlError"
+              :title="fetchConfigBlocker || undefined"
+              :aria-label="fetchConfigBlocker ? 'Fetch config. ' + fetchConfigBlocker : undefined"
             >
               <q-icon name="download" /> Fetch config
             </app-button>
+            <div v-if="fetchConfigBlocker" class="app-field-help" data-testid="fetch-config-reason">
+              {{ fetchConfigBlocker }}
+            </div>
 
             <a href="https://www.gravitymon.com/flasher/index.html" target="_blank" rel="noopener noreferrer">
               <app-button type="button" variant="outline-secondary" class="app-width-2">
@@ -243,11 +263,13 @@
             />
 
             <app-button
-              v-if="activeFermentationSteps != null"
               type="button"
               variant="outline-secondary" class="app-width-2"
+              data-testid="delete-steps-button"
               @click="deleteFermentationSteps()"
-              :disabled="global.disabled"
+              :disabled="global.disabled || activeFermentationSteps == null"
+              :title="activeFermentationSteps == null ? 'No fermentation steps' : undefined"
+              :aria-label="activeFermentationSteps == null ? 'Delete steps. No fermentation steps' : undefined"
             >
               Delete steps
             </app-button>
@@ -352,6 +374,12 @@ const vesselOptions = computed(() => {
   })
   return opts
 })
+
+const SAVE_FIRST = 'Save the device first'
+
+// Whether this kind of device authenticates with its own token; whether one is issued yet is
+// what hasDirectDeviceToken adds.
+const canIssueToken = computed(() => !!device.value?.canIngest && !device.value.isKegmon)
 
 const hasDirectDeviceToken = computed(
   () => !!device.value?.token && device.value.canIngest && !device.value.isKegmon
@@ -476,6 +504,20 @@ watch(
   }
 )
 
+// The API accepts only registered device types, so the form requires a choice.
+const deviceTypeError = computed(() =>
+  device.value && !deviceTypeOptions.some((o) => o.value === device.value.deviceType)
+    ? 'Select a device type'
+    : ''
+)
+
+// Why Fetch config is unavailable; empty when the device can be fetched from.
+const fetchConfigBlocker = computed(() => {
+  const d = device.value
+  if (!d || !d.supportsConfigFetch || d.configFetchReady) return ''
+  return 'Needs the device URL and a 6-character chip ID'
+})
+
 const urlError = computed(() => {
   const url = device.value?.url ?? ''
   if (!url) return ''
@@ -500,6 +542,7 @@ const save = async () => {
   logDebug('DeviceView.save()')
 
   validateUrl()
+  if (deviceTypeError.value) return
   if (!validateCurrentForm()) return
 
   global.clearMessages()
@@ -587,6 +630,8 @@ defineExpose({
   fetchConfigFromDevice,
   validateUrl,
   urlError,
+  deviceTypeError,
+  fetchConfigBlocker,
   deviceChanged,
   isNew,
   isSaving,

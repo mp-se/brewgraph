@@ -25,6 +25,8 @@ from oss.services.base import BaseService
 from oss.services.batch import BatchService
 from oss.services.pour_event import PourEventService
 from oss.services.tap import TapService
+from oss.vessel_beer import (OWN_FIELDS, clear_own_beer, keep_batch_beer,
+                                      live_batches_by_id)
 
 StorageVessel = resolve_model("StorageVessel")
 
@@ -50,6 +52,8 @@ class StorageVesselService(BaseService[StorageVessel, StorageVesselCreate, Stora
             # A clean vessel is empty, whatever level the payload carried.
             obj.volume_remaining = 0.0
             obj.bottles_remaining = 0
+            for field in OWN_FIELDS:
+                setattr(obj, field, None)
         if obj.batch_id is not None:
             self._reject_archived_batch(obj.batch_id)
         if obj.tap_id is not None:
@@ -173,14 +177,14 @@ class StorageVesselService(BaseService[StorageVessel, StorageVesselCreate, Stora
         )
         vessel_ids = [v.id for v in vessels]
         pour_counts = PourEventService(self.db_session).count_by_vessel_ids(vessel_ids)
-        batch_ids = list({v.batch_id for v in vessels})
-        batch_name_map = BatchService(self.db_session).get_names_by_ids(batch_ids)
+        batches = live_batches_by_id(self.db_session, (v.batch_id for v in vessels))
         list_response_cls = _s("StorageVesselListResponse")
         items = []
         for v in vessels:
             data = list_response_cls.model_validate(v)
             data.pour_count = pour_counts.get(v.id, 0)
-            data.batch_name = batch_name_map.get(v.batch_id)
+            batch = batches.get(v.batch_id)
+            data.batch_name = batch.name if batch is not None else None
             items.append(data)
         return items, total
 
@@ -244,6 +248,8 @@ class StorageVesselService(BaseService[StorageVessel, StorageVesselCreate, Stora
         if vessel.status == VesselStatus.CLEAN:
             vessel.batch_id = None
             vessel.tap_id = None
+            # A cleaned vessel holds no beer, so the information it carried goes with it.
+            clear_own_beer(vessel)
 
     def update(self, item_id: Any, obj: StorageVesselUpdate) -> Optional[StorageVessel]:
         """Update a vessel, including its batch and tap links.
@@ -289,10 +295,17 @@ class StorageVesselService(BaseService[StorageVessel, StorageVesselCreate, Stora
                 other.tap_id = None
                 self.db_session.flush()
 
+        previous_batch_id = vessel.batch_id
         for column, value in fields.items():
             setattr(vessel, column, value)
 
         self._settle_status(vessel, fields)
+
+        if (previous_batch_id is not None and vessel.batch_id is None
+                and vessel.status != VesselStatus.CLEAN):
+            # Unlinked but still holding beer: keep what the batch said when the vessel
+            # has nothing of its own. (An emptied vessel is clean and keeps nothing.)
+            keep_batch_beer(vessel, BatchService(self.db_session).get(previous_batch_id))
 
         if fields.get("batch_id") is not None:
             # Filling a cellar vessel from a batch *is* packaging it. Idempotent and

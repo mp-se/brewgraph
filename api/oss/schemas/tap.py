@@ -16,6 +16,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from oss.precision import quantised
 from oss.schemas._camel import to_camel
+from oss.schemas.storage_vessel import ResolvedBeer
 
 
 class TapBase(BaseModel):
@@ -92,6 +93,8 @@ class TapDashboardResponse(TapResponse):
     batch_name: Optional[str] = None
     batch_style: Optional[str] = None
     batch_id: Optional[uuid.UUID] = None
+    # The beer on tap: the live batch's, else the vessel's own.
+    resolved_beer: ResolvedBeer = ResolvedBeer()
 
 
 from oss.schemas.registry import \

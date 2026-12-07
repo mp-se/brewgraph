@@ -7,13 +7,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from typing import Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from core.config import get_settings
 from core.models.registry import resolve_model
 from oss.schemas.public_display import (PublicBottleItem, PublicDisplayContextResponse,
                                         PublicLastPour, PublicServing, PublicTapItem)
+from oss.vessel_beer import resolve_vessel_beer
 
 Batch = resolve_model("Batch")
 PourEvent = resolve_model("PourEvent")
@@ -106,9 +107,7 @@ class PublicDisplayService:
         batches = self._live_batches(
             (vessel.batch_id for vessel in vessels_by_tap.values()), context
         )
-        vessel_ids = [
-            vessel.id for vessel in vessels_by_tap.values() if vessel.batch_id in batches
-        ]
+        vessel_ids = [vessel.id for vessel in vessels_by_tap.values()]
         related = _TapProjectionData(
             batches=batches,
             temperatures=self._latest_temperatures(vessel_ids, context),
@@ -126,10 +125,14 @@ class PublicDisplayService:
 
     @staticmethod
     def _tap_item(tap, vessel, related: _TapProjectionData) -> PublicTapItem:
-        """Build one tap card while preserving an explicit empty serving state."""
-        batch = related.batches.get(vessel.batch_id) if vessel is not None else None
-        if vessel is None or batch is None:
+        """Build one tap card while preserving an explicit empty serving state.
+
+        A vessel on the tap is serving whether or not it holds a batch; its beer comes from
+        the shared resolver, and the vessel's name stands in when it has none.
+        """
+        if vessel is None:
             return PublicTapItem(tap_name=tap.name, serving=None)
+        beer = resolve_vessel_beer(vessel, related.batches.get(vessel.batch_id))
 
         temperature = related.temperatures.get(vessel.id)
         pressure = related.pressures.get(vessel.id)
@@ -161,19 +164,29 @@ class PublicDisplayService:
         )
         return PublicTapItem(
             tap_name=tap.name,
-            beer_name=batch.name,
-            style=batch.style,
-            abv=batch.abv,
-            ibu=batch.ibu,
-            ebc=batch.ebc,
+            beer_name=beer.name or vessel.name,
+            style=beer.style,
+            abv=beer.abv,
+            ibu=beer.ibu,
+            ebc=beer.ebc,
             serving=serving,
         )
 
     def build_public_bottle_list(self, context: PublicDisplayContext) -> list[PublicBottleItem]:
-        """Return live, non-empty packaged bottle inventory with a live batch."""
+        """Return live, non-empty packaged bottle inventory that has a beer.
+
+        The beer is the live batch's, else the vessel's own; a vessel with neither is left out.
+        """
         rows = self.db_session.execute(
             select(StorageVessel, Batch)
-            .join(Batch, Batch.id == StorageVessel.batch_id)
+            .outerjoin(
+                Batch,
+                and_(
+                    Batch.id == StorageVessel.batch_id,
+                    Batch.deleted_at.is_(None),
+                    *self._scope_conditions(Batch, context),
+                ),
+            )
             .where(
                 StorageVessel.deleted_at.is_(None),
                 StorageVessel.vessel_type == "bottles",
@@ -181,25 +194,28 @@ class PublicDisplayService:
                 StorageVessel.bottles_remaining > 0,
                 StorageVessel.bottle_count.is_not(None),
                 StorageVessel.bottle_volume.is_not(None),
-                Batch.deleted_at.is_(None),
                 *self._scope_conditions(StorageVessel, context),
-                *self._scope_conditions(Batch, context),
             )
             .order_by(StorageVessel.fill_date.desc(), StorageVessel.name)
         ).all()
-        return [
-            PublicBottleItem(
-                beer_name=batch.name or vessel.name,
-                style=batch.style,
-                abv=batch.abv,
-                ibu=batch.ibu,
-                ebc=batch.ebc,
-                bottle_volume=vessel.bottle_volume,
-                bottles_remaining=vessel.bottles_remaining,
-                total_bottle_count=vessel.bottle_count,
+        items = []
+        for vessel, batch in rows:
+            beer = resolve_vessel_beer(vessel, batch)
+            if beer.source == "none":
+                continue
+            items.append(
+                PublicBottleItem(
+                    beer_name=beer.name or vessel.name,
+                    style=beer.style,
+                    abv=beer.abv,
+                    ibu=beer.ibu,
+                    ebc=beer.ebc,
+                    bottle_volume=vessel.bottle_volume,
+                    bottles_remaining=vessel.bottles_remaining,
+                    total_bottle_count=vessel.bottle_count,
+                )
             )
-            for vessel, batch in rows
-        ]
+        return items
 
     @staticmethod
     def _scope_conditions(model, context: PublicDisplayContext) -> tuple:

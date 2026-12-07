@@ -244,7 +244,7 @@ describe('BatchGravityGraphView', () => {
     expect(wrapper.vm.graphOptions.velocity).toBe(false)
   })
 
-  it('hides the velocity toggle when no reading carries a velocity', async () => {
+  it('locks the velocity toggle, with a reason, when no reading carries a velocity', async () => {
     mockStores.analytics.date.firstDate = '2023-01-01'
     mockStores.analytics.date.lastDate = '2023-01-03'
     mockStores.gravity.getGravityListForBatch.mockResolvedValue([
@@ -253,7 +253,10 @@ describe('BatchGravityGraphView', () => {
     ])
     const wrapper = await mountWrapper()
 
-    expect(wrapper.find('[data-testid="gravity-velocity-toggle"]').exists()).toBe(false)
+    const toggle = wrapper.find('[data-testid="gravity-velocity-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('title')).toBe('No velocity data')
   })
 
   it('exercises time filters', async () => {

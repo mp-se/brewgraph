@@ -194,6 +194,11 @@ async function collectVesselDetail(
     status: (v.status as string) ?? 'filled',
     location: (v.location as string) ?? '',
     notes: (v.notes as string) ?? '',
+    beerName: (v.beerName as string | null) ?? null,
+    beerStyle: (v.beerStyle as string | null) ?? null,
+    beerAbv: (v.beerAbv as number | null) ?? null,
+    beerIbu: (v.beerIbu as number | null) ?? null,
+    beerEbc: (v.beerEbc as number | null) ?? null,
     pourEvents: pourEvents.map((pe) => ({
       id: pe.id as string,
       vesselId: vid,

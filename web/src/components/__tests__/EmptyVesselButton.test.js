@@ -55,11 +55,22 @@ describe('EmptyVesselButton', () => {
       expect(mountButton().find('[data-testid="empty-vessel"]').exists()).toBe(true)
     })
 
-    it('is hidden for a clean vessel with nothing remaining and no batch', () => {
+    it('stays visible but locked, with a reason, for a clean vessel with nothing remaining and no batch', () => {
       const wrapper = mountButton(
         vessel({ status: 'clean', volumeRemaining: 0, bottlesRemaining: 0, batchId: null })
       )
-      expect(wrapper.find('[data-testid="empty-vessel"]').exists()).toBe(false)
+      const button = wrapper.find('[data-testid="empty-vessel"]')
+      expect(button.exists()).toBe(true)
+      expect(button.attributes('disabled')).toBeDefined()
+      expect(button.attributes('title')).toBe('The vessel is already empty')
+      expect(button.attributes('aria-label')).toContain('The vessel is already empty')
+    })
+
+    it('is locked with a reason for a vessel that is not saved yet', () => {
+      const wrapper = mount(EmptyVesselButton, { props: { vessel: vessel({ batchId: 'b1' }), unsaved: true } })
+      const button = wrapper.find('[data-testid="empty-vessel"]')
+      expect(button.attributes('disabled')).toBeDefined()
+      expect(button.attributes('title')).toBe('Save the vessel first')
     })
 
     it('is shown for a clean vessel that still has volume remaining', () => {

@@ -40,7 +40,7 @@
               </template>
               <tr>
                 <td class="text-weight-medium">Token</td>
-                <td><div class="row items-center q-gutter-sm"><code class="col-grow">{{ token }}</code><app-button v-if="!tokenIsPlaceholder" type="button" variant="outline-secondary" dense @click="copy(token)"><q-icon name="content_copy" /> Copy</app-button></div></td>
+                <td><div class="row items-center q-gutter-sm"><code class="col-grow">{{ token }}</code><app-button type="button" variant="outline-secondary" dense :disabled="tokenIsPlaceholder" :title="tokenIsPlaceholder ? NO_TOKEN : undefined" :aria-label="tokenIsPlaceholder ? 'Copy. ' + NO_TOKEN : undefined" @click="copy(token)"><q-icon name="content_copy" /> Copy</app-button></div></td>
               </tr>
               <template v-if="setup.tokenInUrl">
                 <tr v-for="variant in urlVariants" :key="variant.key" :data-variant="variant.key">
@@ -48,7 +48,7 @@
                   <td>
                     <div class="row items-center q-gutter-sm">
                       <code class="col-grow">{{ variant.url }}</code>
-                      <app-button v-if="!tokenIsPlaceholder" type="button" variant="outline-secondary" dense @click="copy(variant.url)"><q-icon name="content_copy" /> Copy</app-button>
+                      <app-button type="button" variant="outline-secondary" dense :disabled="tokenIsPlaceholder" :title="tokenIsPlaceholder ? NO_TOKEN : undefined" :aria-label="tokenIsPlaceholder ? 'Copy. ' + NO_TOKEN : undefined" @click="copy(variant.url)"><q-icon name="content_copy" /> Copy</app-button>
                     </div>
                   </td>
                 </tr>
@@ -87,6 +87,7 @@ const serverUrl = computed(() =>
 
 // A token that is not issued in this session is shown as `<token>` and cannot be copied.
 const TOKEN_PLACEHOLDER = '<token>'
+const NO_TOKEN = 'No token yet, save first'
 const tokenIsPlaceholder = computed(() => !props.token || props.token === TOKEN_PLACEHOLDER)
 
 // Gravity and pressure devices also accept the token in the URL; both forms need the full URL.

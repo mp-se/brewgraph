@@ -74,7 +74,10 @@
       <app-button
         type="button"
         variant="outline-primary" dense class="q-mt-sm q-ml-sm"
-        v-if="chamberStatus?.stepId"
+        data-testid="advance-step-button"
+        :disabled="!chamberStatus?.stepId"
+        :title="chamberStatus?.stepId ? undefined : 'No step is running'"
+        :aria-label="chamberStatus?.stepId ? undefined : 'Advance to Next Step. No step is running'"
         @click="confirmAdvance"
       >
         Advance to Next Step

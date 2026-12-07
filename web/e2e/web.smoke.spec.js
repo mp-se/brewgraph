@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test'
 
 const emptyPage = { items: [], pages: 1 }
 const emptyCursor = { items: [], hasMore: false, nextCursor: null }
+const registeredDeviceTypes = ['gravitymon', 'gravitymon_gateway', 'chamber_controller', 'kegmon', 'pressuremon', 'ispindel']
 
 function sampleDevice(overrides = {}) {
   return {
@@ -114,12 +115,43 @@ async function installMockApi(page, seed = {}) {
       await json([])
       return
     }
+    // Like the real API, a vessel carries the beer it shows: its batch's, else its own.
+    const shown = (key, row) => {
+      if (key !== 'vessels' || !row) return row
+      const batch = state.batches.find((b) => b.id === row.batchId)
+      const own = row.beerName
+        ? { name: row.beerName, style: row.beerStyle ?? null, abv: row.beerAbv ?? null, ibu: row.beerIbu ?? null, ebc: row.beerEbc ?? null, source: 'vessel' }
+        : { name: null, style: null, abv: null, ibu: null, ebc: null, source: 'none' }
+      return {
+        ...row,
+        resolvedBeer: batch
+          ? { name: batch.name, style: batch.style ?? null, abv: batch.abv ?? null, ibu: batch.ibu ?? null, ebc: batch.ebc ?? null, source: 'batch' }
+          : own
+      }
+    }
     if (method === 'GET' && ['devices', 'batches', 'taps', 'vessels'].includes(path)) {
-      await json({ items: state[path], pages: 1, total: state[path].length })
+      await json({ items: state[path].map((row) => shown(path, row)), pages: 1, total: state[path].length })
       return
     }
     if (method === 'GET' && path === 'system/logs') {
       await json(emptyCursor)
+      return
+    }
+
+    // Like the real API, a device is stored only with a registered device type.
+    const deviceWrite = (method === 'POST' && path === 'devices') ||
+      (method === 'PATCH' && /^devices\/[^/]+$/.test(path))
+    if (deviceWrite && (method === 'POST' || (body && 'deviceType' in body)) &&
+      !registeredDeviceTypes.includes(body?.deviceType)) {
+      await json({ detail: 'Unknown device type' }, 422)
+      return
+    }
+    if (method === 'GET' && path === 'devices/mdns') {
+      await json(seed.mdns ?? [])
+      return
+    }
+    if (method === 'POST' && path === 'devices/proxy-fetch') {
+      await json(seed.proxyStatus ?? {})
       return
     }
 
@@ -129,12 +161,12 @@ async function installMockApi(page, seed = {}) {
       const rows = state[key]
       const index = rows.findIndex((row) => String(row.id) === id)
       if (method === 'GET') {
-        await json(index < 0 ? { message: 'Not found' } : rows[index], index < 0 ? 404 : 200)
+        await json(index < 0 ? { message: 'Not found' } : shown(key, rows[index]), index < 0 ? 404 : 200)
         return
       }
       if (method === 'PATCH') {
         if (index >= 0) rows[index] = { ...rows[index], ...(body ?? {}) }
-        await json(rows[index] ?? { id, ...(body ?? {}) })
+        await json(shown(key, rows[index]) ?? { id, ...(body ?? {}) })
         return
       }
       if (method === 'DELETE') {
@@ -149,7 +181,7 @@ async function installMockApi(page, seed = {}) {
       const id = `${singular}-smoke-${state[path].length + 1}`
       const saved = { ...(body ?? {}), id }
       state[path].push(saved)
-      await json(saved, 201)
+      await json(shown(path, saved), 201)
       return
     }
 
@@ -219,11 +251,11 @@ test('creates and edits a batch in the browser', async ({ page }) => {
   const state = await openApp(page, '/batch/new')
 
   await page.getByLabel('Name', { exact: true }).fill('Smoke created batch')
-  await page.getByRole('button', { name: /Save/ }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(/\/batch\/batch-smoke-1$/)
 
   await page.getByLabel('Name', { exact: true }).fill('Smoke edited batch')
-  await page.getByRole('button', { name: /Save/ }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved batch')).toBeVisible()
   expect(state.requests.some((request) => request.method === 'POST' && request.path === 'batches')).toBe(true)
   expect(state.requests.some((request) => request.method === 'PATCH' && request.path === 'batches/batch-smoke-1')).toBe(true)
@@ -233,14 +265,73 @@ test('creates and edits a device in the browser', async ({ page }) => {
   const state = await openApp(page, '/device/new')
 
   await page.getByLabel('Name', { exact: true }).fill('Smoke created device')
-  await page.getByRole('button', { name: /Save/ }).click()
+  // A device needs a registered type: Save stays locked, with the reason shown, until one is chosen.
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await expect(page.getByTestId('device-type-error')).toBeVisible()
+  await page.getByRole('button', { name: 'Gravitymon', exact: true }).click()
+  await expect(page.getByTestId('device-type-error')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(/\/device\/device-smoke-1$/)
 
   await page.getByLabel('Name', { exact: true }).fill('Smoke edited device')
-  await page.getByRole('button', { name: /Save/ }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved device')).toBeVisible()
-  expect(state.requests.some((request) => request.method === 'POST' && request.path === 'devices')).toBe(true)
+  const created = state.requests.find((request) => request.method === 'POST' && request.path === 'devices')
+  expect(created?.body?.deviceType).toBe('gravitymon')
   expect(state.requests.some((request) => request.method === 'PATCH' && request.path === 'devices/device-smoke-1')).toBe(true)
+})
+
+test('the mock API rejects a device without a registered type, like the real API', async ({ page }) => {
+  const state = await openApp(page, '/device/new')
+  const statuses = await page.evaluate(async () => {
+    const send = (method, url, body) =>
+      fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status)
+    return [
+      await send('POST', '/api/devices', { name: 'x', deviceType: '' }),
+      await send('POST', '/api/devices', { name: 'x', deviceType: 'bogus' }),
+      await send('POST', '/api/devices', { name: 'x', deviceType: 'kegmon' })
+    ]
+  })
+  expect(statuses).toEqual([422, 422, 201])
+  expect(state.devices).toHaveLength(1)
+})
+
+test('adds a device found by network search with its detected type', async ({ page }) => {
+  const state = await openApp(page, '/device', {
+    devices: [],
+    mdns: [{ name: 'gravitymon', host: 'gravitymon.local', type: '_http._tcp.local.' }],
+    proxyStatus: { id: 'a1b2c3', mdns: 'gravitymon', platform: 'esp32 rev1', gravity: 1.05 }
+  })
+  await page.getByRole('button', { name: 'Search for Devices' }).click()
+  await page.getByRole('combobox').last().click()
+  await page.getByRole('option', { name: /gravitymon\.local/ }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByText('Saved device gravitymon')).toBeVisible()
+  const created = state.requests.find((request) => request.method === 'POST' && request.path === 'devices')
+  expect(created?.body?.deviceType).toBe('gravitymon')
+  expect(created?.body?.chipId).toBe('a1b2c3')
+})
+
+test('does not add a found device whose type cannot be detected', async ({ page }) => {
+  const state = await openApp(page, '/device', {
+    devices: [],
+    mdns: [{ name: 'mystery', host: 'mystery.local', type: '_http._tcp.local.' }],
+    proxyStatus: { id: 'a1b2c3', mdns: 'mystery', platform: 'esp32' }
+  })
+  await page.getByRole('button', { name: 'Search for Devices' }).click()
+  await page.getByRole('combobox').last().click()
+  await page.getByRole('option', { name: /mystery\.local/ }).click()
+  await page.getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByText('Unable to detect device type')).toBeVisible()
+  expect(state.requests.some((request) => request.method === 'POST' && request.path === 'devices')).toBe(false)
+})
+
+test('Fetch config is visible but locked, with a reason, on a device without a chip ID', async ({ page }) => {
+  await openApp(page, '/device/device-1', { devices: [sampleDevice({ chipId: '' })] })
+  const fetchConfig = page.getByRole('button', { name: /Fetch config/ })
+  await expect(fetchConfig).toBeVisible()
+  await expect(fetchConfig).toBeDisabled()
+  await expect(page.getByTestId('fetch-config-reason')).toContainText('chip ID')
 })
 
 test('the device editor shows Collect logs once, as the header above the toggle', async ({ page }) => {
@@ -581,8 +672,8 @@ test.describe('batch editor', () => {
       await expect(primary.getByRole('button', { name: /Save/ })).toBeVisible()
       await expect(primary.getByRole('button', { name: /Cancel/ })).toBeVisible()
       for (const name of ['BeerXML', 'Brewfather', 'Archive', 'Fermentation Control']) {
-        await expect(secondary.getByRole('button', { name })).toBeVisible()
-        await expect(secondary.getByRole('button', { name })).toHaveClass(/app-button--outline-secondary/)
+        await expect(secondary.getByRole('button', { name, exact: name === 'Brewfather' })).toBeVisible()
+        await expect(secondary.getByRole('button', { name, exact: name === 'Brewfather' })).toHaveClass(/app-button--outline-secondary/)
       }
 
       const save = await primary.getByRole('button', { name: /Save/ }).boundingBox()
@@ -662,6 +753,53 @@ test.describe('vessel editor', () => {
     await page.getByRole('link', { name: 'Device' }).first().click()
     await expect(page).toHaveURL(/\/device$/)
     expect(prompts).toHaveLength(1)
+  })
+})
+
+test.describe('vessel own beer information', () => {
+  const keg = (overrides) => ({
+    id: 'vessel-own', name: 'Loose keg', batchId: null, tapId: null, vesselNumber: 2, vesselType: 'keg',
+    fillDate: '2026-10-01', conditioningDays: null, totalVolume: 19, volumeRemaining: 19,
+    bottleVolume: null, bottleCount: null, bottlesRemaining: null, status: 'filled', location: '', notes: '',
+    ...overrides
+  })
+
+  test('a vessel without a batch takes its own beer fields, saves them and lists them', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const state = await installMockApi(page, { devices: [], batches: [sampleBatch()], vessels: [keg()] })
+    await page.goto('/cellar/vessels/vessel-own')
+
+    const beerName = page.getByLabel('Beer name', { exact: true })
+    await expect(beerName).toBeEnabled()
+    await beerName.fill('House Lager')
+    await page.getByLabel('Style', { exact: true }).fill('Helles')
+    await page.getByLabel('ABV', { exact: true }).fill('4.9')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('Vessel saved')).toBeVisible()
+
+    const patch = state.requests.find((r) => r.method === 'PATCH' && r.path === 'vessels/vessel-own')
+    expect(patch.body).toMatchObject({ beerName: 'House Lager', beerStyle: 'Helles', beerAbv: 4.9 })
+
+    await page.goto('/cellar/vessels')
+    await expect(page.getByTestId('vessel-beer')).toHaveText('House Lager')
+  })
+
+  test('a vessel with a batch locks the fields with a reason and names the batch', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const batch = sampleBatch()
+    await installMockApi(page, { devices: [], batches: [batch], vessels: [keg({ batchId: batch.id, beerName: 'Kept' })] })
+    await page.goto('/cellar/vessels/vessel-own')
+
+    await expect(page.getByLabel('Beer name', { exact: true })).toBeDisabled()
+    await expect(page.getByLabel('ABV', { exact: true })).toBeDisabled()
+    await expect(page.getByText('Linked to a batch').first()).toBeVisible()
+    await expect(page.getByTestId('vessel-beer-source')).toContainText(batch.name)
+  })
+
+  test('a vessel with no beer information is listed as "No batch"', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page, '/cellar/vessels', { devices: [], batches: [], vessels: [keg()] })
+    await expect(page.getByTestId('vessel-beer')).toHaveText('No batch')
   })
 })
 

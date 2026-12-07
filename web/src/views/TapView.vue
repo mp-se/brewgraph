@@ -102,12 +102,12 @@
               </app-button>
             </router-link>
             <app-button
-              v-if="!isNew() && tap?.token"
               type="button"
               variant="outline-secondary" class="app-width-2"
-              :disabled="global.disabled"
-              title="Regenerate API token. This immediately rotates the token and invalidates the previous device configuration."
-              aria-label="Regenerate API token. This immediately rotates the token and invalidates the previous device configuration."
+              data-testid="regenerate-token-button"
+              :disabled="global.disabled || isNew() || !tap?.token"
+              :title="isNew() || !tap?.token ? 'Save the tap first' : 'Regenerate API token. This immediately rotates the token and invalidates the previous device configuration.'"
+              :aria-label="isNew() || !tap?.token ? 'Regenerate token. Save the tap first' : 'Regenerate API token. This immediately rotates the token and invalidates the previous device configuration.'"
               @click="regenToken"
             >
               <q-icon name="refresh" /> Regenerate token

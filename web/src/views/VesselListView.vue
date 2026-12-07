@@ -59,7 +59,7 @@
                 </a>
               </div>
             </th>
-            <th scope="col" class="col-sm-3">
+            <th scope="col" class="col-sm-2">
               <div :class="getSortedClass('name')">
                 Name&nbsp;
                 <a class="icon-link icon-link-hover" @click="sortList(vesselList, 'name', 'str')">
@@ -67,9 +67,10 @@
                 </a>
               </div>
             </th>
+            <th scope="col" class="col-sm-2">Beer</th>
             <th scope="col" class="col-sm-1">Type</th>
             <th scope="col" class="col-sm-1">Status</th>
-            <th scope="col" class="col-sm-3">Volume remaining</th>
+            <th scope="col" class="col-sm-2">Volume remaining</th>
             <th scope="col" class="col-sm-1">Pours</th>
             <th scope="col" class="col-sm-2">Actions</th>
           </tr>
@@ -78,6 +79,7 @@
           <tr v-for="v in paginatedFilteredVesselList" :key="v.id">
             <td class="text-body1">{{ v.vesselNumber ?? '—' }}</td>
             <td class="text-body1">{{ v.name }}</td>
+            <td class="text-body1" data-testid="vessel-beer">{{ beerLabel(v.resolvedBeer) }}</td>
             <td>
               <span
                 :class="v.vesselType === VESSEL_TYPE_KEG ? 'app-badge app-badge--positive' : 'app-badge app-badge--info'"
@@ -119,18 +121,20 @@
                   @click.prevent="deleteVessel(v.id, v.name)"
                 />
                 <AppRowAction
-                  v-if="getBatchIdForRoute(v.batchId)"
                   kind="positive"
                   icon="inventory_2"
                   label="Open batch"
-                  :to="{ name: 'batch', params: { id: getBatchIdForRoute(v.batchId) } }"
+                  :reason="getBatchIdForRoute(v.batchId) ? '' : 'No batch is linked'"
+                  :to="{ name: 'batch', params: { id: getBatchIdForRoute(v.batchId) ?? 'none' } }"
+                  data-testid="vessel-open-batch-action"
                 />
                 <AppRowAction
-                  v-if="v.pourCount > 0"
                   kind="positive"
                   icon="list"
                   label="Show pour list"
+                  :reason="v.pourCount > 0 ? '' : 'No pours recorded'"
                   :to="{ name: 'vessel-pour-list', params: { id: v.id } }"
+                  data-testid="vessel-pour-list-action"
                 />
               </AppRowActions>
             </td>
@@ -213,6 +217,7 @@ import {
   VESSEL_STATUS_SERVING
 } from '@/modules/classes'
 import { logDebug } from '@/ui'
+import { beerLabel } from '@/core/vessels/resolvedBeer'
 import { useSortableList } from '@/modules/useSortableList'
 import { storeToRefs } from 'pinia'
 import AppPageHeader from '@/components/AppPageHeader.vue'

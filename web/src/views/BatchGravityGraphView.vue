@@ -101,13 +101,13 @@
               Device
             </app-button>
             <app-button
-              v-if="hasVelocity"
+              :title="hasVelocity ? undefined : 'No velocity data'"
               @click="filterVelocity"
               type="button"
               :variant="graphOptions.velocity ? 'secondary' : 'outline-secondary'" dense
               :aria-pressed="graphOptions.velocity"
               data-testid="gravity-velocity-toggle"
-              :disabled="global.disabled"
+              :disabled="global.disabled || !hasVelocity"
             >
               Velocity
             </app-button>

@@ -21,6 +21,7 @@ from core.enums import BatchStatus
 from core.models.registry import resolve_model
 from oss.schemas.batch import BatchCreate, BatchUpdate, abv_from_gravity
 from oss.services.base import BaseService
+from oss.vessel_beer import keep_batch_beer
 
 Batch = resolve_model("Batch")
 Device = resolve_model("Device")
@@ -267,6 +268,13 @@ class BatchService(BaseService[Batch, BatchCreate, BatchUpdate]):
         if batch is None:
             return False
         batch.deleted_at = datetime.now(UTC)
+        # A vessel that held this batch keeps its beer information when it has none of its own.
+        for vessel in self.db_session.scalars(
+            select(StorageVessel).where(
+                StorageVessel.batch_id == batch.id, StorageVessel.deleted_at.is_(None)
+            )
+        ).all():
+            keep_batch_beer(vessel, batch)
         try:
             self.db_session.commit()
         except Exception as e:

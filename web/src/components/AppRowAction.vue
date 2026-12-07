@@ -19,17 +19,37 @@
   `to="..."`; a default slot takes a `q-menu` for an overflow trigger.
 -->
 <template>
-  <app-button :variant="kind" dense class="app-row-action" :aria-label="label">
+  <app-button
+    v-bind="$attrs"
+    :variant="kind"
+    dense
+    class="app-row-action"
+    :disable="locked"
+    :aria-label="described"
+    :title="reason || undefined"
+  >
     <q-icon :name="icon" />
-    <q-tooltip>{{ label }}</q-tooltip>
+    <q-tooltip>{{ described }}</q-tooltip>
     <slot />
   </app-button>
 </template>
 
 <script setup lang="ts">
+import { computed, useAttrs } from 'vue'
+
 export type RowActionKind = 'primary' | 'negative' | 'positive' | 'warning' | 'info' | 'secondary'
 
-withDefaults(defineProps<{ icon: string; label: string; kind?: RowActionKind }>(), {
-  kind: 'secondary'
-})
+defineOptions({ inheritAttrs: false })
+
+const props = withDefaults(
+  defineProps<{ icon: string; label: string; kind?: RowActionKind; reason?: string }>(),
+  { kind: 'secondary', reason: '' }
+)
+const attrs = useAttrs()
+
+// An action that cannot be used right now stays in place, disabled, and says why.
+const locked = computed(
+  () => Boolean(props.reason) || (attrs.disable !== undefined && attrs.disable !== false)
+)
+const described = computed(() => (props.reason ? `${props.label}: ${props.reason}` : props.label))
 </script>

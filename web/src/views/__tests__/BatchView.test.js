@@ -853,6 +853,25 @@ describe('BatchView', () => {
   })
 
   describe('Device assignment synchronization', () => {
+    it('links the selected device when a new batch is created', async () => {
+      routerMock.currentRoute.value.params.id = 'new'
+      const device = { id: 'dev-1', batchId: null, batchRole: null }
+      piniaMocks.deviceStore.devices = [device]
+      // The API's answer to the create has no device link.
+      const created = new Batch({ id: 'batch-new', name: 'New' })
+      piniaMocks.batchStore.addBatch.mockResolvedValue(created)
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch = new Batch({ name: 'New', gravityDeviceId: 'dev-1' })
+      wrapper.vm.batch.fermentationSteps = '[]'
+      wrapper.vm.batchSaved = new Batch()
+
+      await wrapper.vm.save()
+
+      expect(device).toMatchObject({ batchId: 'batch-new', batchRole: 'gravity' })
+      expect(piniaMocks.deviceStore.updateDevice).toHaveBeenCalledWith(device)
+    })
+
     it('unlinks changed old devices and assigns selected new devices', async () => {
       const oldDevice = { id: 'old-gravity', batchId: 'batch-old', batchRole: 'gravity' }
       const newDevice = { id: 'new-gravity' }

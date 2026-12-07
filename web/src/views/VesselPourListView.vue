@@ -50,9 +50,10 @@
               {{ range.label }}
             </app-button>
             <app-button
-              v-if="hasChartData"
               type="button"
               dense
+              :disabled="!hasChartData"
+              :title="hasChartData ? undefined : 'No pours in this range'"
               variant="outline-secondary"
               data-test="reset-zoom"
               @click="resetZoom"

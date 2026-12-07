@@ -53,6 +53,16 @@ def test_unregistered_device_type_rejected_with_422(app_client):
     assert resp.status_code == 422
 
 
+def test_empty_device_type_rejected_with_clear_message(app_client):
+    """An empty device_type is not a registered type: 422 in the validation envelope."""
+    test_init()
+    resp = app_client.post("/devices", json={"name": "No Type", "deviceType": ""}, headers=headers)
+    assert resp.status_code == 422
+    assert json.loads(resp.text)["error"] == "validation_error"
+    with pytest.raises(ValidationError, match="unregistered device_type"):
+        DeviceCreate(name="No Type", device_type="")
+
+
 def test_registered_device_type_still_creates(app_client):
     """A currently-registered device_type still creates a device end to end."""
     test_init()

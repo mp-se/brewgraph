@@ -532,10 +532,15 @@ const save = async () => {
 
   try {
     if (isNew()) {
+      // Devices are linked from the device side, so the API's answer does not carry the selection.
+      const { gravityDeviceId, pressureDeviceId, chamberDeviceId } = batch.value
       const result = await batchStore.addBatch(batch.value)
       logDebug('BatchView.addBatch()', result)
       if (result) {
         batch.value = result
+        batch.value.gravityDeviceId = gravityDeviceId
+        batch.value.pressureDeviceId = pressureDeviceId
+        batch.value.chamberDeviceId = chamberDeviceId
         await syncDeviceAssignments(batch.value.id)
         const stepsSaved = await persistSteps(batch.value.id, parsedFermentationSteps.value)
         if (!stepsSaved) {

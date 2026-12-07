@@ -14,6 +14,7 @@ from core.models import Base
 from core.models.types import UtcDateTime
 from core.models.registry import register_model
 from oss.extensions.tenant import DEFAULT_TENANT_ID
+from oss.vessel_beer import resolve_vessel_beer
 
 
 class StorageVessel(Base):
@@ -83,6 +84,14 @@ class StorageVessel(Base):
     # a unit, and this field doesn't have one.
     carbonation_volumes_target = mapped_column(Float, nullable=True, default=None)
     keg_identifier = mapped_column(String(60), nullable=True, default=None)
+    # The vessel's own beer information, used only while no batch is linked; a linked batch
+    # overrides it (see `oss.vessel_beer`), and the values are kept for when it is
+    # unlinked or deleted.
+    beer_name = mapped_column(String(60), nullable=True, default=None)
+    beer_style = mapped_column(String(60), nullable=True, default=None)
+    beer_abv = mapped_column(Float, nullable=True, default=None)
+    beer_ibu = mapped_column(Float, nullable=True, default=None)
+    beer_ebc = mapped_column(Float, nullable=True, default=None)
     fill_count = mapped_column(Integer, nullable=False, default=1)
     version = mapped_column(Integer, nullable=False, default=1, server_default="1")
     deleted_at = mapped_column(UtcDateTime(), nullable=True, default=None)
@@ -103,6 +112,14 @@ class StorageVessel(Base):
     pressure_readings = relationship(
         "PressureReading", back_populates="vessel", cascade="all, delete-orphan"
     )
+
+    @property
+    def resolved_beer(self):
+        """The beer this vessel shows: its live batch's, else its own (`oss.vessel_beer`)."""
+        batch = self.batch
+        if batch is not None and batch.deleted_at is not None:
+            batch = None
+        return resolve_vessel_beer(self, batch)
 
 
 register_model("StorageVessel", StorageVessel)

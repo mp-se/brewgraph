@@ -362,6 +362,14 @@ describe('Device', () => {
       expect(d.canFetchConfig).toBe(false)
     })
 
+    it('supports fetching by type alone; readiness needs url and chipId', () => {
+      const d = new Device({ deviceType: DEVICE_TYPE_GRAVITYMON })
+      expect(d.supportsConfigFetch).toBe(true)
+      expect(d.configFetchReady).toBe(false)
+      expect(new Device({ deviceType: DEVICE_TYPE_ISPINDEL }).supportsConfigFetch).toBe(false)
+      expect(new Device().supportsConfigFetch).toBe(false)
+    })
+
     it('false for iSpindel even with url and chipId', () => {
       const d = new Device({ deviceType: DEVICE_TYPE_ISPINDEL, url: 'http://192.168.1.1/', chipId: 'a1b2c3' })
       expect(d.canFetchConfig).toBe(false)

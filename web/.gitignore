@@ -4,6 +4,7 @@ node_modules/
 coverage/
 test-results/
 test-results-parity/
+test-results-real/
 
 # Precompiled JSON-schema validators (scripts/build-validators.mjs).
 # Regenerated on every dev/build/test run; never edited by hand.

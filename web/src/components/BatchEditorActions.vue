@@ -32,24 +32,27 @@
             @imported="$emit('brewers-friend-imported', $event)"
           />
           <BatchBrewfatherRefreshFragment
-            v-if="!isNew && !isArchived && brewfatherBatchId"
             :batch-id="String(batchId)"
             :brewfather-batch-id="brewfatherBatchId"
             :current="refreshCurrent"
             :disabled="disabled"
+            :reason="refreshReason"
             @refreshed="$emit('refreshed', $event)"
           />
           <app-button
-            v-if="!isNew && !isArchived"
+            v-if="!isArchived"
             type="button"
             variant="outline-secondary" class="app-width-2"
-            :disabled="disabled"
+            data-testid="batch-archive-button"
+            :disabled="disabled || isNew"
+            :title="isNew ? NEW_REASON : undefined"
+            :aria-label="isNew ? `Archive. ${NEW_REASON}` : undefined"
             @click="$emit('archive')"
           >
             <q-icon name="archive" /> Archive
           </app-button>
           <app-button
-            v-if="!isNew && isArchived"
+            v-else
             type="button"
             variant="outline-secondary" class="app-width-2"
             :disabled="disabled"
@@ -58,17 +61,31 @@
             <q-icon name="upload" /> Un-archive
           </app-button>
           <router-link
-            v-if="canFermentationControl"
+            v-if="!fermentationControlReason"
             :to="{ name: 'batch-fermentation-control', params: { id: batchId } }"
           >
             <app-button
               type="button"
               variant="outline-secondary" class="app-width-3"
-              :disabled="fermentationControlDisabled"
+              data-testid="batch-fermentation-control-button"
             >
               Fermentation Control
             </app-button>
           </router-link>
+          <app-button
+            v-else
+            type="button"
+            variant="outline-secondary" class="app-width-3"
+            data-testid="batch-fermentation-control-button"
+            disabled
+            :title="fermentationControlReason"
+            :aria-label="`Fermentation Control. ${fermentationControlReason}`"
+          >
+            Fermentation Control
+          </app-button>
+        </div>
+        <div v-if="hints.length" class="app-field-help q-mt-xs" data-testid="batch-locked-hints">
+          <div v-for="hint in hints" :key="hint">{{ hint }}</div>
         </div>
       </section>
     </div>
@@ -76,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import BatchBeerXmlImportFragment from '@/fragments/BatchBeerXmlImportFragment.vue'
 import BatchBrewersFriendImportFragment from '@/fragments/BatchBrewersFriendImportFragment.vue'
 import BatchBrewfatherLinkFragment from '@/fragments/BatchBrewfatherLinkFragment.vue'
@@ -97,7 +115,7 @@ interface Props {
   refreshCurrent?: Partial<RefreshableFields>
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   disabled: false,
   saving: false,
   hasChanges: false,
@@ -110,6 +128,31 @@ withDefaults(defineProps<Props>(), {
   brewfatherBatchId: '',
   refreshCurrent: () => ({})
 })
+
+const NEW_REASON = 'Save the batch first'
+
+// Why Refresh from Brewfather cannot be used right now; empty when it can.
+const refreshReason = computed(() => {
+  if (props.isNew) return NEW_REASON
+  if (props.isArchived) return 'The batch is archived'
+  if (!props.brewfatherBatchId) return 'The batch is not linked to Brewfather'
+  return ''
+})
+
+// Why Fermentation Control cannot be opened right now; empty when it can.
+const fermentationControlReason = computed(() => {
+  if (props.isNew) return NEW_REASON
+  if (!props.canFermentationControl) return 'Needs a chamber device and fermentation steps'
+  if (props.fermentationControlDisabled) return 'Save or discard your changes first'
+  return ''
+})
+
+const hints = computed(() =>
+  [
+    refreshReason.value && `Refresh from Brewfather: ${refreshReason.value}`,
+    fermentationControlReason.value && `Fermentation Control: ${fermentationControlReason.value}`
+  ].filter(Boolean)
+)
 
 defineEmits<{
   archive: []

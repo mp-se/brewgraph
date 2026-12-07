@@ -1,4 +1,4 @@
-.PHONY: install test test-cov lint format run build preview
+.PHONY: install test test-cov test-e2e-real lint format run build preview
 
 # ── Setup ─────────────────────────────────────────────────────────────────────
 
@@ -9,6 +9,9 @@ install:
 
 test:
 	npm run test:unit
+
+test-e2e-real:
+	npm run test:e2e:real
 
 test-cov:
 	npm run test:coverage

@@ -12,6 +12,7 @@
 import { defineStore } from 'pinia'
 import { logDebug } from '@/ui'
 import { apiJson } from '@/modules/apiClient'
+import type { ResolvedBeer } from '@/core/vessels/resolvedBeer'
 
 export interface DashboardPrediction {
   id: number
@@ -81,6 +82,7 @@ export interface DashboardTap {
   vesselName: string | null
   batchName: string | null
   batchId: string | null
+  resolvedBeer: ResolvedBeer
   volumeRemaining: number | null
 }
 
@@ -92,6 +94,7 @@ export interface DashboardVessel {
   tapId: string | null
   batchId: string | null
   batchName: string | null
+  resolvedBeer: ResolvedBeer
   totalVolume: number | null
   volumeRemaining: number | null
   fillDate: string | null

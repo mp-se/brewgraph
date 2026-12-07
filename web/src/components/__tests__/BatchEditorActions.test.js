@@ -49,14 +49,37 @@ describe('BatchEditorActions', () => {
     expect(labels).not.toContain('Archive')
   })
 
-  it('offers Refresh from Brewfather only on a saved, active batch with a Brewfather batch ID', () => {
-    const refresh = (props) =>
-      mountActions({ batchName: 'T', batchId: 'b1', ...props })
-        .html().includes('batch-brewfather-refresh-fragment-stub')
-    expect(refresh({ brewfatherBatchId: 'bf1' })).toBe(true)
-    expect(refresh({ brewfatherBatchId: '' })).toBe(false)
-    expect(refresh({ brewfatherBatchId: 'bf1', isNew: true })).toBe(false)
-    expect(refresh({ brewfatherBatchId: 'bf1', isArchived: true })).toBe(false)
+  it('always shows Refresh from Brewfather, locked with a reason unless the batch is saved, active and linked', () => {
+    const refresh = (props) => {
+      const stub = mountActions({ batchName: 'T', batchId: 'b1', ...props })
+        .findComponent({ name: 'BatchBrewfatherRefreshFragment' })
+      expect(stub.exists()).toBe(true)
+      return stub.props('reason')
+    }
+    expect(refresh({ brewfatherBatchId: 'bf1' })).toBe('')
+    expect(refresh({ brewfatherBatchId: '' })).toBe('The batch is not linked to Brewfather')
+    expect(refresh({ brewfatherBatchId: 'bf1', isNew: true })).toBe('Save the batch first')
+    expect(refresh({ brewfatherBatchId: 'bf1', isArchived: true })).toBe('The batch is archived')
+  })
+
+  it('locks Archive on a new batch and Fermentation Control until it can be opened, each with a reason', () => {
+    const fresh = mountActions({ batchName: 'T', isNew: true })
+    const archive = fresh.get('[data-testid="batch-archive-button"]')
+    expect(archive.attributes('disabled')).toBeDefined()
+    expect(archive.attributes('title')).toBe('Save the batch first')
+
+    const noChamber = mountActions({ batchName: 'T', batchId: 'b1' })
+    const control = noChamber.get('[data-testid="batch-fermentation-control-button"]')
+    expect(control.attributes('disabled')).toBeDefined()
+    expect(control.attributes('title')).toBe('Needs a chamber device and fermentation steps')
+    expect(noChamber.get('[data-testid="batch-locked-hints"]').text()).toContain('Fermentation Control: Needs a chamber device')
+
+    const unsaved = mountActions({ batchName: 'T', batchId: 'b1', canFermentationControl: true, fermentationControlDisabled: true })
+    expect(unsaved.get('[data-testid="batch-fermentation-control-button"]').attributes('title')).toBe('Save or discard your changes first')
+
+    const ready = mountActions({ batchName: 'T', batchId: 'b1', canFermentationControl: true })
+    expect(ready.get('[data-testid="batch-fermentation-control-button"]').attributes('disabled')).toBeUndefined()
+    expect(ready.find('[data-testid="batch-archive-button"]').attributes('disabled')).toBeUndefined()
   })
 
   it('keeps Save and Cancel in the primary group and everything else in the labelled secondary group', () => {

@@ -603,6 +603,26 @@ describe('DeviceListView.vue', () => {
         expect(mockGlobalStore.messageError).toContain('Unable to detect')
       })
 
+      it('does not add a discovered device whose type cannot be detected', async () => {
+        mockDetect.detectDeviceType.mockReturnValueOnce('')
+        mockDeviceStore.proxyRequest.mockResolvedValueOnce({})
+        wrapper = mountWrapper()
+        await flushPromises()
+        mockDeviceStore.addDevice.mockClear()
+        await wrapper.vm.detectDeviceType('http://test.local')
+        expect(mockDeviceStore.addDevice).not.toHaveBeenCalled()
+        expect(mockGlobalStore.messageError).toContain('Unable to detect device type')
+      })
+
+      it('adds a discovered device with its detected, registered type', async () => {
+        mockDeviceStore.proxyRequest.mockResolvedValueOnce({})
+        wrapper = mountWrapper()
+        await flushPromises()
+        mockDeviceStore.addDevice.mockClear()
+        await wrapper.vm.detectDeviceType('http://test.local')
+        expect(mockDeviceStore.addDevice.mock.calls[0][0].toJson().deviceType).toBe('gravitymon')
+      })
+
       it('handles fetch failure during detection', async () => {
         mockDeviceStore.proxyRequest.mockRejectedValueOnce(new Error('Connection failed'))
         wrapper = mountWrapper()
@@ -788,6 +808,36 @@ describe('DeviceListView.vue', () => {
       expect(wrapper.find('.app-list-actions').text()).not.toContain('Add Device')
       expect(wrapper.find('.app-list-actions').text()).toContain('Search for Devices')
       expect(wrapper.find('.app-list-actions').text()).toContain('Device Logs')
+    })
+
+    it('keeps every row action visible, locked with a reason while it cannot be used', async () => {
+      mockBatchStore.anyBatchesForDevice.mockReturnValue(false)
+      mockDeviceStore.deviceList = [{ ...mockDevice(1), url: '' }]
+      wrapper = mountWrapper()
+      await flushPromises()
+
+      const row = wrapper.findAll('tbody tr')[0]
+      for (const [id, reason] of [
+        ['device-batches-action', 'No batches for this device'],
+        ['device-open-ui-action', 'No device URL set'],
+        ['device-log-action', 'No log for this device']
+      ]) {
+        const action = row.get(`[data-testid="${id}"]`)
+        expect(action.attributes('disable')).toBeDefined()
+        expect(action.attributes('title')).toBe(reason)
+        expect(action.attributes('aria-label')).toContain(reason)
+      }
+    })
+
+    it('enables the batches and device UI actions once the device has batches and a URL', async () => {
+      mockBatchStore.anyBatchesForDevice.mockReturnValue(true)
+      mockDeviceStore.deviceList = [{ ...mockDevice(1), url: 'http://device.local' }]
+      wrapper = mountWrapper()
+      await flushPromises()
+
+      const row = wrapper.findAll('tbody tr')[0]
+      expect(row.get('[data-testid="device-batches-action"]').attributes('disable')).toBe('false')
+      expect(row.get('[data-testid="device-open-ui-action"]').attributes('disable')).toBe('false')
     })
 
     it('gives each row filled icon actions, coloured by meaning, with labels', async () => {
