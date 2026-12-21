@@ -416,7 +416,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { global, vesselStore, batchStore, deviceStore, pourStore } from '@/modules/pinia'
@@ -429,6 +429,7 @@ import {
   VESSEL_TYPE_KEG,
   VESSEL_TYPE_BOTTLE
 } from '@/modules/classes'
+import type { StoredVessel } from '@/modules/vesselStore'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import EmptyVesselButton from '@/components/EmptyVesselButton.vue'
 import DeviceColorSwatch from '@/components/DeviceColorSwatch.vue'
@@ -440,8 +441,8 @@ import {
   volumeMaxL
 } from '@/modules/useUnitConversion'
 
-const vessel = ref(null)
-const vesselSaved = ref(null)
+const vessel = ref<StoredVessel | null>(null)
+const vesselSaved = ref<StoredVessel | null>(null)
 const showValidation = ref(false)
 const isSaving = ref(false)
 const isRecordingPour = ref(false)
@@ -452,10 +453,10 @@ const route = useRoute()
 const { updatedVesselData } = storeToRefs(global)
 
 const { pressureDeviceOptions, tempControlDeviceOptions, updateDeviceOptions } = useDeviceOptions()
-const selectedPressureDeviceId = ref(null)
-const selectedChamberDeviceId = ref(null)
-const savedPressureDeviceId = ref(null)
-const savedChamberDeviceId = ref(null)
+const selectedPressureDeviceId = ref<string | null>(null)
+const selectedChamberDeviceId = ref<string | null>(null)
+const savedPressureDeviceId = ref<string | null>(null)
+const savedChamberDeviceId = ref<string | null>(null)
 const deviceSetupOpen = ref(false)
 const selectedPressureDevice = computed(() =>
   deviceStore.devices.find((device) => device.id === selectedPressureDeviceId.value) ?? null
@@ -480,16 +481,16 @@ function loadDeviceAssignments(vesselId) {
 // Every device that stops serving a vessel because of the pending selection: the previous
 // holder of a role on this vessel, and the earlier vessel of a device that is moved here.
 function pendingReleases(vesselId) {
-  const releases = []
+  const releases: string[] = []
   const roles = [
     { newId: selectedPressureDeviceId.value, oldId: savedPressureDeviceId.value },
     { newId: selectedChamberDeviceId.value, oldId: savedChamberDeviceId.value }
   ]
   for (const { newId, oldId } of roles) {
     if (newId === oldId) continue
-    const oldDev = oldId && deviceStore.devices.find((d) => d.id === oldId)
+    const oldDev = oldId ? deviceStore.devices.find((d) => d.id === oldId) : undefined
     if (oldDev) releases.push(`${oldDev.name || oldDev.chipId || 'The device'} will no longer report for this vessel.`)
-    const newDev = newId && deviceStore.devices.find((d) => d.id === newId)
+    const newDev = newId ? deviceStore.devices.find((d) => d.id === newId) : undefined
     if (newDev?.vesselId && newDev.vesselId !== vesselId) {
       const from = vesselStore.vesselList.find((v) => v.id === newDev.vesselId)?.name ?? 'another vessel'
       releases.push(`${newDev.name || newDev.chipId || 'The device'} will be released from ${from}.`)
@@ -529,8 +530,9 @@ async function syncDeviceAssignments(vesselId) {
 }
 
 watch(updatedVesselData, () => {
-  if (!vessel.value?.id || isNew()) return
-  const updated = vesselStore.vesselList.find((v) => v.id === vessel.value.id)
+  const currentId = vessel.value?.id
+  if (!currentId || isNew()) return
+  const updated = vesselStore.vesselList.find((v) => v.id === currentId)
   if (updated) vessel.value = updated
 })
 
@@ -549,7 +551,7 @@ const {
 } = usePourVolumeConversion(pourAmount)
 
 const batchOptions = computed(() => {
-  const opts = [{ label: '— no batch (empty vessel) —', value: '' }]
+  const opts: { label: string; value: string }[] = [{ label: '— no batch (empty vessel) —', value: '' }]
   // Archived batches are read-only server-side (StorageVesselService rejects linking a
   // new vessel to one, 409), so offering them here would be a dead-end selection.
   batchStore.batchList
@@ -667,6 +669,7 @@ onMounted(async () => {
 
 const save = async () => {
   logDebug('VesselView.save()')
+  if (!vessel.value) return
   if (!confirmReleases(isNew() ? null : vessel.value.id)) return
   global.clearMessages()
 
@@ -710,6 +713,7 @@ async function recordPour() {
   logDebug('VesselView.recordPour()', vessel.value?.id, pourAmount.value)
   isRecordingPour.value = true
   try {
+    if (!vessel.value) return
     const result = await pourStore.recordPour(vessel.value.id, pourAmount.value)
     if (result) {
       global.messageSuccess = 'Pour recorded'
@@ -725,6 +729,7 @@ async function recordBottlePour() {
   logDebug('VesselView.recordBottlePour()', vessel.value?.id, bottleConsumed.value)
   isRecordingBottlePour.value = true
   try {
+    if (!vessel.value) return
     const result = await pourStore.recordBottlePour(vessel.value.id, bottleConsumed.value)
     if (result) {
       global.messageSuccess = 'Pour recorded'

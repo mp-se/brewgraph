@@ -181,7 +181,7 @@ export async function copyToClipboard(
   }
 }
 
-interface PressureStats {
+export interface PressureStats {
   pressure: { min: number; max: number; minString: string; maxString: string }
   temperature: { min: number; max: number; minString: string; maxString: string }
   date: {
@@ -246,7 +246,7 @@ export function getPressureDataAnalytics(pressureList: PressureReading[]): Press
   return stats
 }
 
-interface GravityStats {
+export interface GravityStats {
   gravity: { min: number; max: number; minString: string; maxString: string }
   temperature: { min: number; max: number; minString: string; maxString: string }
   abv: number

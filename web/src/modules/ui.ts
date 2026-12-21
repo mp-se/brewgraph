@@ -35,7 +35,7 @@ export function sortedClass(column: string): string {
   return ''
 }
 
-export function sortList(list: Record<string, unknown>[], column: string, type: SortType): void {
+export function sortList(list: object[], column: string, type: SortType): void {
   logDebug('ui.sortList()', column, type)
   sorting.value.column = column
   sorting.value.type = type
@@ -43,7 +43,8 @@ export function sortList(list: Record<string, unknown>[], column: string, type: 
   applySortList(list)
 }
 
-export function applySortList(list: Record<string, unknown>[]): void {
+export function applySortList(list: object[]): void {
   logDebug('ui.applySortList()', sorting.value.column, sorting.value.type, sorting.value.order)
-  sortRecords(list, sorting.value)
+  // Rows are read by column name only, so any object row type qualifies.
+  sortRecords(list as Record<string, unknown>[], sorting.value)
 }

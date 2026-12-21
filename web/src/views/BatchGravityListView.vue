@@ -221,11 +221,13 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { config, gravityStore, batchStore, global } from '@/modules/pinia'
 import router from '@/modules/router'
 import { gravityToPlato, platoToGravity, getGravityDataAnalytics, getFormattedTemperature } from '@/modules/utils'
+import type { GravityStats } from '@/modules/utils'
+import type { StoredGravity } from '@/modules/gravityStore'
 import { formatBattery } from '@/modules/batteryDisplay'
 import { stepFor } from '@/modules/useUnitConversion'
 import { logDebug, logError } from '@/ui'
@@ -245,8 +247,8 @@ import {
   applySortList
 } from '@/modules/ui'
 
-const gravityList = ref(null)
-const gravityStats = ref(null)
+const gravityList = ref<StoredGravity[] | null>(null)
+const gravityStats = ref<GravityStats | null>(null)
 const forceRender = ref(0)
 const showStats = ref(true)
 const {
@@ -262,17 +264,17 @@ function doSort(list, field, type) {
   resetPage()
 }
 
-const infoFirstDay = ref(null)
-const infoLastDay = ref(null)
-const infoOG = ref(null)
-const infoFG = ref(null)
+const infoFirstDay = ref<string | null>(null)
+const infoLastDay = ref<string | null>(null)
+const infoOG = ref<number | null>(null)
+const infoFG = ref<number | null>(null)
 
 const batchName = ref('')
 
 async function updateGravity(id) {
   logDebug('BatchGravityListView.updateGravity()', id)
 
-  for (const g of gravityList.value) {
+  for (const g of gravityList.value ?? []) {
     if (g.id == id) {
       logDebug('BatchGravityListView.updateGravity()', 'Found Record', g)
 
@@ -281,7 +283,7 @@ async function updateGravity(id) {
       const success = await gravityStore.updateGravity(g)
       if (success) {
         logDebug('BatchGravityListView.updateGravity()', 'Success')
-        gravityStats.value = getGravityDataAnalytics(gravityList.value)
+        gravityStats.value = getGravityDataAnalytics(gravityList.value ?? [])
       } else {
         // A failed save puts the switch back.
         g.excluded = previous
@@ -293,20 +295,20 @@ async function updateGravity(id) {
 }
 
 async function apply() {
-  const last = localDateEnd(infoLastDay.value)
-  const first = localDateStart(infoFirstDay.value)
-  const og = config.isGravitySG || infoOG.value == null ? infoOG.value : platoToGravity(infoOG.value)
-  const fg = config.isGravitySG || infoFG.value == null ? infoFG.value : platoToGravity(infoFG.value)
+  const last = localDateEnd(infoLastDay.value ?? '')
+  const first = localDateStart(infoFirstDay.value ?? '')
+  const og = Number(config.isGravitySG || infoOG.value == null ? infoOG.value : platoToGravity(infoOG.value))
+  const fg = Number(config.isGravitySG || infoFG.value == null ? infoFG.value : platoToGravity(infoFG.value))
 
   logDebug('BatchGravityListView.apply()', first, last, infoOG.value, infoFG.value)
 
   const releaseBusy = global.acquireBusy()
   try {
-    for (const g of gravityList.value) {
+    for (const g of gravityList.value ?? []) {
       const date = Date.parse(g.created)
       let excluded = true
 
-      if (date <= last && date >= first && g.gravity <= og && g.gravity >= fg)
+      if (date <= last && date >= first && Number(g.gravity) <= og && Number(g.gravity) >= fg)
         excluded = false
 
       if (g.excluded != excluded) {
@@ -322,7 +324,7 @@ async function apply() {
     }
     logDebug('BatchGravityListView.apply()', 'Completed')
     forceRender.value++
-    gravityStats.value = getGravityDataAnalytics(gravityList.value)
+    gravityStats.value = getGravityDataAnalytics(gravityList.value ?? [])
   } finally {
     releaseBusy()
   }
@@ -333,7 +335,7 @@ async function activateAll() {
 
   const releaseBusy = global.acquireBusy()
   try {
-    for (const g of gravityList.value) {
+    for (const g of gravityList.value ?? []) {
       if (g.excluded) {
         g.excluded = false
         const success = await gravityStore.updateGravity(g)
@@ -346,7 +348,7 @@ async function activateAll() {
     }
     logDebug('BatchGravityListView.activateAll()', 'Completed')
     forceRender.value++
-    gravityStats.value = getGravityDataAnalytics(gravityList.value)
+    gravityStats.value = getGravityDataAnalytics(gravityList.value ?? [])
   } finally {
     releaseBusy()
   }
@@ -369,10 +371,10 @@ onMounted(async () => {
   const gl = await gravityStore.getGravityListForBatch(batchId, 500, { includeExcluded: true })
   if (gl) {
     gravityList.value = gl
-    applySortList(gravityList.value)
+    applySortList(gravityList.value ?? [])
     logDebug('BatchGravityListView.onMounted()', gravityList.value)
 
-    gravityStats.value = getGravityDataAnalytics(gravityList.value)
+    gravityStats.value = getGravityDataAnalytics(gravityList.value ?? [])
 
     infoFirstDay.value = gravityStats.value.date.firstDate
     infoLastDay.value = gravityStats.value.date.lastDate

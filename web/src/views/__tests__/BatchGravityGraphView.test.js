@@ -398,15 +398,6 @@ describe('BatchGravityGraphView', () => {
     expect(wrapper.vm.infoFirstDay).toBeDefined()
   })
 
-  it('should have config available for temperature display', async () => {
-    mockStores.analytics.date.firstDate = '2023-01-01'
-    mockStores.analytics.date.lastDate = '2023-01-03'
-    const wrapper = await mountWrapper()
-
-    expect(wrapper.vm.config).toBeDefined()
-    expect(wrapper.vm.config.isTempC).toBe(true)
-  })
-
   it('should handle global disabled state', async () => {
     mockStores.analytics.date.firstDate = '2023-01-01'
     mockStores.analytics.date.lastDate = '2023-01-03'

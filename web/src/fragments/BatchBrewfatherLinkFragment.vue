@@ -35,7 +35,7 @@
   </span>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { global, brewfatherStore } from '@/modules/pinia'
 import { logDebug } from '@/ui'
@@ -49,7 +49,7 @@ function openBrewfatherModal() {
   document.getElementById('brewfather-import-trigger')?.click()
 }
 
-function brewfatherModalCallback(ok, id) {
+function brewfatherModalCallback(ok: boolean, id?: string) {
   if (!ok) return
   if (id) {
     const match = brewfatherStore.batches.find((b) => b.brewfatherId === id)

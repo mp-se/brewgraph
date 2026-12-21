@@ -20,7 +20,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { apiFetch } from '@/modules/apiClient'
 import { logDebug, logError } from '@/ui'
@@ -28,7 +28,7 @@ import { logDebug, logError } from '@/ui'
 // The BLE scanner posts every format to ingest, so BLE devices are ordinary devices —
 // last-seen and readings live on the device pages, with history this dump never had.
 // There is no BLE panel or `ble` array here.
-const logData = ref({})
+const logData = ref<Record<string, Record<string, string | number>>>({})
 
 onMounted(() => {
   logDebug('SupportView.onMounted()')
@@ -45,7 +45,7 @@ onMounted(() => {
         if (attribute === 'start' || attribute === 'last') {
           // Convert to 'YYYY-MM-DD HH:mm' format (assume value is a Unix timestamp in seconds)
           const date = new Date(value * 1000)
-          const pad = (n) => n.toString().padStart(2, '0')
+          const pad = (n: number) => n.toString().padStart(2, '0')
           value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
         }
         logData.value[deviceid][attribute] = value

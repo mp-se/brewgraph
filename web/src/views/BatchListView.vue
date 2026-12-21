@@ -242,7 +242,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import {
   global,
@@ -263,6 +263,7 @@ import { createBatchCsvExports } from '@/modules/batchCsvExport'
 import { createBatchJsonExport } from '@/modules/batchJsonExport'
 import { useSortableList } from '@/modules/useSortableList'
 import { usePagination } from '@/modules/usePagination'
+import type { StoredBatch } from '@/modules/batchStore'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppRowAction from '@/components/AppRowAction.vue'
 import AppRowActions from '@/components/AppRowActions.vue'
@@ -273,8 +274,8 @@ const { sortedIconClass, getSortedClass, sortList, applySortList } = useSortable
   false
 )
 
-const confirmDeleteMessage = ref(null)
-const confirmDeleteId = ref(null)
+const confirmDeleteMessage = ref<string | null>(null)
+const confirmDeleteId = ref('')
 
 // Local, unpersisted — matches VesselListView's statusFilter pattern rather than the
 // persisted global.batchListFilter* fields, since there is no cross-session reason to
@@ -295,15 +296,15 @@ function statusBadgeClass(status) {
   return map[status] ?? 'app-badge app-badge--secondary'
 }
 
-const batchList = ref(null)
-const deviceList = ref([])
+const batchList = ref<StoredBatch[] | null>(null)
+const deviceList = ref<{ label: string; value: string }[]>([])
 const { batchListFilterDevice, batchListFilterData } = storeToRefs(preferences)
 
 const { updatedBatchData } = storeToRefs(global)
 
 watch(updatedBatchData, () => {
   filterBatchList()
-  applySortList(batchList.value)
+  applySortList(batchList.value ?? [])
   if (currentPage.value > totalPages.value) currentPage.value = totalPages.value
 })
 
@@ -322,11 +323,11 @@ onMounted(async () => {
 
   if (Object.prototype.hasOwnProperty.call(query, 'deviceId')) {
     logDebug('BatchListView.onMounted()', 'Filter by deviceId', query.deviceId)
-    preferences.batchListFilterDevice = query.deviceId
+    preferences.batchListFilterDevice = String(query.deviceId)
   }
 
   filterBatchList()
-  applySortList(batchList.value)
+  applySortList(batchList.value ?? [])
 
   await vesselStore.getVesselList()
 
@@ -342,7 +343,7 @@ function vesselCountForBatch(batchId) {
 
 async function toggleAcceptIngest(id) {
   logDebug('BatchListView.toggleAcceptIngest()', id)
-  for (const b of batchList.value) {
+  for (const b of batchList.value ?? []) {
     if (b.id == id) {
       b.acceptIngest = !b.acceptIngest
       const success = await batchStore.updateBatch(b)
@@ -394,7 +395,7 @@ function filterBatchList() {
       include = false
     }
 
-    if (include) batchList.value.push(b)
+    if (include) batchList.value?.push(b)
   })
 }
 
@@ -402,21 +403,21 @@ watch(batchListFilterDevice, async (selected) => {
   logDebug('BatchListView.watch(filterDevice)', selected)
   resetPage()
   filterBatchList()
-  applySortList(batchList.value)
+  applySortList(batchList.value ?? [])
 })
 
 watch(batchListFilterData, async (selected) => {
   logDebug('BatchListView.watch(filterData)', selected)
   resetPage()
   filterBatchList()
-  applySortList(batchList.value)
+  applySortList(batchList.value ?? [])
 })
 
 watch(statusFilter, () => {
   logDebug('BatchListView.watch(statusFilter)', statusFilter.value)
   resetPage()
   filterBatchList()
-  applySortList(batchList.value)
+  applySortList(batchList.value ?? [])
 })
 
 async function archiveBatch(id, name) {
@@ -426,7 +427,7 @@ async function archiveBatch(id, name) {
     global.messageSuccess = 'Archived batch'
     await batchStore.processEvent('update', id)
     filterBatchList()
-    applySortList(batchList.value)
+    applySortList(batchList.value ?? [])
   } else {
     global.messageError = 'Failed to archive batch'
   }
@@ -439,7 +440,7 @@ async function unarchiveBatch(id) {
     global.messageSuccess = 'Un-archived batch'
     await batchStore.processEvent('update', id)
     filterBatchList()
-    applySortList(batchList.value)
+    applySortList(batchList.value ?? [])
   } else {
     global.messageError = 'Failed to un-archive batch'
   }
@@ -466,7 +467,7 @@ const deleteBatch = (id, name) => {
 
   confirmDeleteMessage.value = "Do you really want to delete batch '" + name + "'"
   confirmDeleteId.value = id
-  document.getElementById('deleteBatch').click()
+  document.getElementById('deleteBatch')?.click()
 }
 
 // Per-batch CSV preparation is kept outside the view; the rows/menu still own

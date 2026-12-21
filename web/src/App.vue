@@ -76,7 +76,7 @@
   <AppFooter v-if="showChrome" :text="'(c) 2024-2026 Magnus Persson, ui version ' + global.uiVersion + ' (' + global.uiBuild + ')'" />
 </template>
 
-<script setup>
+<script setup lang="ts">
 import AppMenuBar from '@/components/AppMenuBar.vue'
 import AppFooter from '@/components/AppFooter.vue'
 import { onMounted, onUnmounted, watch, ref, computed } from 'vue'
@@ -94,6 +94,7 @@ import {
 import { logDebug } from '@/ui'
 import { useEventStream } from '@/modules/useEventStream'
 import { diagnose } from '@/modules/startupProbes'
+import type { Classification } from '@/modules/failureClassification'
 
 const eventStream = useEventStream()
 const loadingStep = ref('Starting up…')
@@ -101,7 +102,7 @@ const loadingStepIndex = ref(0)
 const loadingTotalSteps = 5
 const loadingError = ref(false)
 const failedStep = ref('')
-const diagnosis = ref(null)
+const diagnosis = ref<Classification | null>(null)
 const checking = ref(false)
 let failedIndex = 0
 
@@ -210,12 +211,12 @@ async function checkAgain() {
 
 function showSpinner() {
   logDebug('App.showSpinner()')
-  document.querySelector('#spinner').showModal()
+  document.querySelector<HTMLDialogElement>('#spinner')?.showModal()
 }
 
 function hideSpinner() {
   logDebug('App.hideSpinner()')
-  document.querySelector('#spinner').close()
+  document.querySelector<HTMLDialogElement>('#spinner')?.close()
 }
 </script>
 

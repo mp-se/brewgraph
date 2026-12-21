@@ -79,7 +79,7 @@
           :is-archived="isArchived"
           :can-fermentation-control="Boolean(batch.chamberDeviceId && batch.fermentationSteps != '')"
           :fermentation-control-disabled="global.batchChanged"
-          :batch-id="router.currentRoute.value.params.id"
+          :batch-id="String(router.currentRoute.value.params.id)"
           :brewfather-batch-id="batch.brewfatherBatchId"
           :refresh-current="refreshCurrent"
           @archive="archiveBatch"
@@ -133,7 +133,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, watch, computed } from 'vue'
 import {
   global,
@@ -146,6 +146,8 @@ import {
 } from '@/modules/pinia'
 import { storeToRefs } from 'pinia'
 import { Batch } from '@/modules/classes'
+import type { StoredBatch } from '@/modules/batchStore'
+import type { EditorFermentationStep } from '@/core/fermentation/steps'
 import router from '@/modules/router'
 import { logDebug } from '@/ui'
 import AppPageHeader from '@/components/AppPageHeader.vue'
@@ -169,12 +171,13 @@ import {
   brewersFriendDuplicateWarning,
   findBrewersFriendDuplicate
 } from '@brewgraph/core'
+import type { StagedDryHop } from '@brewgraph/core'
 
-const batch = ref(null)
-const batchSaved = ref(null)
+const batch = ref<StoredBatch | null>(null)
+const batchSaved = ref<StoredBatch | null>(null)
 const showValidation = ref(false)
 const isSaving = ref(false)
-const batchForm = ref(null)
+const batchForm = ref<HTMLFormElement | null>(null)
 // What the last import named as its yeast; the strain selector filters and suggests by it.
 const yeastSource = ref({})
 const yeastNotice = ref('')
@@ -200,7 +203,7 @@ function validateBatchForm() {
   form.classList.add('was-validated')
   if (invalidControls.length === 0) return true
 
-  logDebug('BatchView.validateBatchForm()', 'BLOCKED: batch form is invalid', invalidControls.map((el) => ({ name: el.name, id: el.id, value: el.value, type: el.type, step: el.step, min: el.min, max: el.max })))
+  logDebug('BatchView.validateBatchForm()', 'BLOCKED: batch form is invalid', invalidControls.map((el) => ({ name: el.name, id: el.id, value: el.value, type: el.type, step: (el as HTMLInputElement).step, min: (el as HTMLInputElement).min, max: (el as HTMLInputElement).max })))
   return false
 }
 
@@ -288,25 +291,22 @@ const {
   updateDeviceOptions
 } = useDeviceOptions()
 
-const gravityDevice = computed(() =>
-  batch.value?.gravityDeviceId
-    ? deviceStore.devices.find((d) => d.id === batch.value.gravityDeviceId) ?? null
-    : null
-)
-const pressureDevice = computed(() =>
-  batch.value?.pressureDeviceId
-    ? deviceStore.devices.find((d) => d.id === batch.value.pressureDeviceId) ?? null
-    : null
-)
-const chamberDevice = computed(() =>
-  batch.value?.chamberDeviceId
-    ? deviceStore.devices.find((d) => d.id === batch.value.chamberDeviceId) ?? null
-    : null
-)
+const gravityDevice = computed(() => {
+  const id = batch.value?.gravityDeviceId
+  return id ? deviceStore.devices.find((d) => d.id === id) ?? null : null
+})
+const pressureDevice = computed(() => {
+  const id = batch.value?.pressureDeviceId
+  return id ? deviceStore.devices.find((d) => d.id === id) ?? null : null
+})
+const chamberDevice = computed(() => {
+  const id = batch.value?.chamberDeviceId
+  return id ? deviceStore.devices.find((d) => d.id === id) ?? null : null
+})
 
 
-const parsedFermentationSteps = ref([])
-const stagedDryHops = ref([])
+const parsedFermentationSteps = ref<EditorFermentationStep[]>([])
+const stagedDryHops = ref<StagedDryHop[]>([])
 
 // The server decides whether the controller is being given a target; see Batch.chamberStatus.
 const showControllerActive = computed(() => batch.value?.chamberStatus?.reason === 'controlling')
@@ -340,11 +340,13 @@ function isNew() {
 
 const { updatedBatchData } = storeToRefs(global)
 watch(updatedBatchData, async () => {
-  if (!batch.value?.id || isNew() || isSaving.value) return
-  const updated = batchStore.batchList.find((b) => b.id === batch.value.id)
+  const currentId = batch.value?.id
+  if (!currentId || isNew() || isSaving.value) return
+  const updated = batchStore.batchList.find((b) => b.id === currentId)
   if (updated) batch.value = updated
-  const storedSteps = (await deviceStore.getFermentationSteps(batch.value.id)) ?? []
+  const storedSteps = (await deviceStore.getFermentationSteps(currentId)) ?? []
   parsedFermentationSteps.value = parseFermentationStepsForEditor(storedSteps)
+  if (!batch.value) return
   batch.value.fermentationSteps = serializeFermentationSteps(parsedFermentationSteps.value)
   if (batchSaved.value) {
     batchSaved.value.fermentationSteps = batch.value.fermentationSteps
@@ -450,7 +452,7 @@ onMounted(async () => {
     batch.value = new Batch()
     parsedFermentationSteps.value = []
   } else {
-    const id = router.currentRoute.value.params.id
+    const id = String(router.currentRoute.value.params.id)
     const fromStore = batchStore.batchList.find((b) => b.id === id)
     const [batchResult, storedSteps] = await Promise.all([
       fromStore ? Promise.resolve(fromStore) : batchStore.getBatch(id),
@@ -525,6 +527,7 @@ const save = async () => {
   logDebug('BatchView.save()')
 
   if (!validateBatchForm()) return
+  if (!batch.value) return
 
   logDebug('BatchView.save()', 'parsedFermentationSteps', JSON.stringify(parsedFermentationSteps.value))
   global.clearMessages()

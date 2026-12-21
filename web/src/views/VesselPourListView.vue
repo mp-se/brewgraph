@@ -138,7 +138,7 @@
         <app-button
           outline
           color="primary"
-          :to="{ name: 'vessel', params: { id: route.params.id } }"
+          :to="{ name: 'vessel', params: { id: String(route.params.id) } }"
         >
           <q-icon name="arrow_back" class="q-mr-xs" />
           Back
@@ -190,7 +190,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Chart, registerables } from 'chart.js'
@@ -211,6 +211,8 @@ import {
 } from '@brewgraph/core'
 import { config, global, pourStore, preferences, vesselStore } from '@/modules/pinia'
 import { logDebug } from '@/ui'
+import type { PourRecord } from '@brewgraph/core'
+import type { StorageVessel } from '@/modules/classes'
 
 Chart.register(...registerables, zoomPlugin)
 
@@ -218,20 +220,20 @@ const route = useRoute()
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const GROUPS_PER_PAGE = 10
 
-const vessel = ref(null)
+const vessel = ref<StorageVessel | null>(null)
 const vesselName = computed(() => vessel.value?.name ?? '')
 
-const rangeHours = ref(null)
+const rangeHours = ref<number | null>(null)
 
-const status = ref('loading')
-const records = ref([])
+const status = ref<'loading' | 'error' | 'ready'>('loading')
+const records = ref<PourRecord[]>([])
 const currentPage = ref(1)
-const levelCanvas = ref(null)
-const dailyCanvas = ref(null)
+const levelCanvas = ref<HTMLCanvasElement | null>(null)
+const dailyCanvas = ref<HTMLCanvasElement | null>(null)
 
 // The chart instances stay outside Vue reactivity.
-let levelChart = null
-let dailyChart = null
+let levelChart: Chart<'line'> | null = null
+let dailyChart: Chart<'bar'> | null = null
 let loadId = 0
 
 // The API serialises UTC timestamps without an offset.
@@ -338,7 +340,7 @@ const summaryText = computed(() => {
 
 // Every calendar day from the first to the last, so a day without pours is a gap.
 function daysBetween(first, last) {
-  const days = []
+  const days: string[] = []
   const end = Date.parse(last + 'T00:00:00Z')
   for (let t = Date.parse(first + 'T00:00:00Z'); t <= end; t += 86400000) {
     days.push(new Date(t).toISOString().substring(0, 10))
@@ -375,15 +377,15 @@ function drawChart() {
     border: { color: colors.grid },
     title: { display: !!title, text: title, color: colors.text }
   })
-  drawLevel(colors, axis)
-  drawDaily(colors, axis)
+  drawLevel(colors, axis, levelCanvas.value)
+  drawDaily(colors, axis, dailyCanvas.value)
 }
 
-function drawLevel(colors, axis) {
+function drawLevel(colors, axis, canvas: HTMLCanvasElement) {
   const points = series.value
   const range = levelAxisRange(points, Number(vessel.value?.totalVolume) || 0)
 
-  levelChart = new Chart(levelCanvas.value, {
+  levelChart = new Chart(canvas, {
     type: 'line',
     data: {
       datasets: [
@@ -431,17 +433,20 @@ function drawLevel(colors, axis) {
   })
 }
 
-function drawDaily(colors, axis) {
+function drawDaily(colors, axis, canvas: HTMLCanvasElement) {
   const days = daysBetween(totals.value[0].day, totals.value[totals.value.length - 1].day)
   const byDay = new Map(totals.value.map((t) => [t.day, t]))
-  dailyChart = new Chart(dailyCanvas.value, {
+  dailyChart = new Chart(canvas, {
     type: 'bar',
     data: {
       labels: days,
       datasets: [
         {
           label: `Poured (${unit.value})`,
-          data: days.map((d) => (byDay.has(d) ? toUnit(byDay.get(d).litres) : null)),
+          data: days.map((d) => {
+            const total = byDay.get(d)
+            return total ? toUnit(total.litres) : null
+          }),
           backgroundColor: colors.bar,
           maxBarThickness: 40
         }
@@ -459,7 +464,7 @@ function drawDaily(colors, axis) {
             autoSkip: true,
             maxRotation: 0,
             callback(value) {
-              return shortDay(this.getLabelForValue(value))
+              return shortDay(this.getLabelForValue(Number(value)))
             }
           }
         },
@@ -472,6 +477,7 @@ function drawDaily(colors, axis) {
             title: (items) => dayLabel(days[items[0].dataIndex]),
             label: (item) => {
               const total = byDay.get(days[item.dataIndex])
+              if (!total) return ''
               const count = total.count === 1 ? '1 pour' : `${total.count} pours`
               return `${formatVolume(total.litres)} in ${count}`
             }
@@ -510,7 +516,7 @@ async function load() {
   logDebug('VesselPourListView.load()')
   const id = ++loadId
   status.value = 'loading'
-  const list = await pourStore.listPours(route.params.id)
+  const list = await pourStore.listPours(String(route.params.id))
   if (id !== loadId) return
   if (list === null) {
     status.value = 'error'
@@ -525,8 +531,8 @@ onMounted(async () => {
   logDebug('VesselPourListView.onMounted()')
 
   vessel.value =
-    vesselStore.vesselList.find((v) => v.id === route.params.id) ??
-    (await vesselStore.getVessel(route.params.id))
+    vesselStore.vesselList.find((v) => v.id === String(route.params.id)) ??
+    (await vesselStore.getVessel(String(route.params.id)))
   await load()
 })
 

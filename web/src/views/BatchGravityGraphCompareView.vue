@@ -51,9 +51,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { Chart, registerables } from 'chart.js'
+import type { ChartConfiguration } from 'chart.js'
 import zoomPlugin from 'chartjs-plugin-zoom'
 import 'date-fns'
 import 'chartjs-adapter-date-fns'
@@ -61,30 +62,36 @@ import { config, gravityStore, batchStore } from '@/modules/pinia'
 import { gravityToPlato } from '@/modules/utils'
 import { decimalsFor } from '@/modules/useUnitConversion'
 import { logDebug, logError } from '@/ui'
+import type { StoredGravity } from '@/modules/gravityStore'
 
-let chart = null // Do not use ref for this, will cause stack overflow...
+let chart: Chart<'line', GravityPoint[]> | null = null // Do not use ref for this, will cause stack overflow...
 
 Chart.register(...registerables, zoomPlugin)
 
-const batchList = ref([])
+interface GravityPoint {
+  x: string | Date
+  y: number
+}
+
+const batchList = ref<{ value: string; label: string }[]>([])
 const timeAdjustmentOptions = ref([
   { value: 'none', label: 'No adjustment' },
   { value: 'start', label: 'Align by start date' },
   { value: 'end', label: 'Align by end date' }
 ])
 
-const batchId1 = ref(0)
-const batchId2 = ref(0)
-const batchId3 = ref(0)
+const batchId1 = ref<string | number>(0)
+const batchId2 = ref<string | number>(0)
+const batchId3 = ref<string | number>(0)
 const timeAdjustment = ref('none')
 
-const gravityList1 = ref(null)
-const gravityList2 = ref(null)
-const gravityList3 = ref(null)
+const gravityList1 = ref<StoredGravity[] | null>(null)
+const gravityList2 = ref<StoredGravity[] | null>(null)
+const gravityList3 = ref<StoredGravity[] | null>(null)
 
-const gravityData1 = ref([])
-const gravityData2 = ref([])
-const gravityData3 = ref([])
+const gravityData1 = ref<GravityPoint[]>([])
+const gravityData2 = ref<GravityPoint[]>([])
+const gravityData3 = ref<GravityPoint[]>([])
 
 watch(batchId1, () => {
   updateGraph()
@@ -108,26 +115,26 @@ async function updateGraph() {
   gravityList3.value = []
 
   if (batchId1.value != 0) {
-    const gl1 = await gravityStore.getGravityListForBatch(batchId1.value)
+    const gl1 = await gravityStore.getGravityListForBatch(String(batchId1.value))
     if (gl1) {
       gravityList1.value = gl1
-      gravityList1.value.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+      gravityList1.value?.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
     }
   }
 
   if (batchId2.value != 0) {
-    const gl2 = await gravityStore.getGravityListForBatch(batchId2.value)
+    const gl2 = await gravityStore.getGravityListForBatch(String(batchId2.value))
     if (gl2) {
       gravityList2.value = gl2
-      gravityList2.value.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+      gravityList2.value?.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
     }
   }
 
   if (batchId3.value != 0) {
-    const gl3 = await gravityStore.getGravityListForBatch(batchId3.value)
+    const gl3 = await gravityStore.getGravityListForBatch(String(batchId3.value))
     if (gl3) {
       gravityList3.value = gl3
-      gravityList3.value.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+      gravityList3.value?.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
     }
   }
 
@@ -174,7 +181,7 @@ function createGraph() {
   gravityData3.value = mapGravityData(gravityList3.value, minTime3, maxTime3, maxDuration)
 
   try {
-    const chartOptions = {
+    const chartOptions: ChartConfiguration<'line', GravityPoint[]> = {
       type: 'line',
       data: {
         datasets: []
@@ -271,7 +278,7 @@ function createGraph() {
       if (chart != null) {
         chart.destroy()
       }
-      chart = new Chart(document.getElementById('gravityChart').getContext('2d'), chartOptions)
+      chart = new Chart((document.getElementById('gravityChart') as HTMLCanvasElement).getContext('2d')!, chartOptions)
       chart.update()
     }
   } catch (err) {
@@ -291,7 +298,7 @@ onMounted(() => {
 })
 
 function mapGravityData(gList, minTime, maxTime, maxDuration) {
-  const result = []
+  const result: GravityPoint[] = []
 
   if (gList == null) {
     return result

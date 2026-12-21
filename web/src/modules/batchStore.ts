@@ -18,7 +18,7 @@ import { useDeviceStore } from '@/modules/deviceStore'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredBatch = PiniaModel<Batch>
+export type StoredBatch = PiniaModel<Batch>
 
 export const useBatchStore = defineStore('batchStore', {
   state: () => ({
@@ -97,7 +97,7 @@ export const useBatchStore = defineStore('batchStore', {
       return json ? Batch.fromJson(json) : null
     },
 
-    async updateBatch(b: Batch): Promise<Batch | null> {
+    async updateBatch(b: StoredBatch): Promise<Batch | null> {
       logDebug('batchStore.updateBatch()', b.id, b.toJson())
       const json = await apiJson<Record<string, unknown>>('PATCH', 'batches/' + b.id, b.toJson(), {
         okStatuses: [200]
@@ -152,7 +152,7 @@ export const useBatchStore = defineStore('batchStore', {
       return json ? Batch.fromJson(json) : null
     },
 
-    async addBatch(b: Batch): Promise<Batch | null> {
+    async addBatch(b: StoredBatch): Promise<Batch | null> {
       logDebug('batchStore.addBatch()', b.toJson())
       const json = await apiJson<Record<string, unknown>>('POST', 'batches', b.toJson(), {
         okStatuses: [201]

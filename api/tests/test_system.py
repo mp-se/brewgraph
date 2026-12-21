@@ -109,7 +109,7 @@ def test_info(app_client):
     assert r.status_code == 200
     data = json.loads(r.text)
     assert "version" in data
-    assert data["version"] == "0.9.7"
+    assert data["version"] == "0.9.9"
     assert "databaseOk" in data
 
 

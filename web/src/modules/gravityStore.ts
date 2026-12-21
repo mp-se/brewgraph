@@ -17,7 +17,7 @@ import { fetchAllCursorPages } from '@brewgraph/core'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredGravity = PiniaModel<Gravity>
+export type StoredGravity = PiniaModel<Gravity>
 
 interface CursorResponse {
   items: Record<string, unknown>[]
@@ -70,7 +70,7 @@ export const useGravityStore = defineStore('gravityStore', {
       return json ? json.map((g) => Gravity.fromJson(g)) : null
     },
 
-    async updateGravity(g: Gravity): Promise<boolean> {
+    async updateGravity(g: StoredGravity): Promise<boolean> {
       logDebug('gravityStore.updateGravity()', JSON.stringify(g.toJson()))
       return apiOk('PATCH', 'batches/' + g.batchId + '/gravity/' + g.id, g.toJson(), {
         okStatuses: [200]

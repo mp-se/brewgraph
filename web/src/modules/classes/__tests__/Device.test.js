@@ -62,6 +62,13 @@ describe('Device - Data Class', () => {
   })
 
   describe('fromJson', () => {
+    it('keeps the time the server last heard from the device, and null when it never has', () => {
+      expect(Device.fromJson({ id: 'd3', lastSeenAt: '2026-01-02T03:04:05Z' }).lastSeenAt).toBe(
+        '2026-01-02T03:04:05Z'
+      )
+      expect(Device.fromJson({ id: 'd4' }).lastSeenAt).toBeNull()
+    })
+
     it('should create a Device from JSON', () => {
       const json = {
         id: 'd1',

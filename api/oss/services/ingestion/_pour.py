@@ -8,6 +8,7 @@
 # See LICENSE for details.
 
 """Pour ingestion use case — KegMon tap/vessel volume and pour events."""
+import hashlib
 import logging
 import math
 from datetime import UTC, datetime
@@ -16,7 +17,7 @@ from typing import Optional
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from core.enums import TempType
+from core.enums import IngestionErrorReason, TempType
 from oss.schemas.temp_reading import TempReadingIngest
 
 from ._utils import NoActiveVesselError, PourEvent, StorageVessel, Tap, _required_float
@@ -46,10 +47,29 @@ class _PourIngestionMixin:
     """Resolves taps/vessels and persists KegMon pour events."""
 
     def resolve_tap(self, token: Optional[str]) -> Optional[Tap]:
-        """Resolve a tap by its ingest token. Returns None if not found."""
+        """Resolve a tap by its ingest token. Returns None if not found.
+
+        Whitespace around the token is ignored: a token pasted into a device with a trailing
+        space or line break still identifies its tap.
+        """
+        token = token.strip() if token else token
         if not token:
             return None
         return self._tap_svc.find_by_token(token)
+
+    def log_unknown_tap_token(self, ip: str, token: Optional[str]) -> None:
+        """Record a rejected tap token with a fingerprint that never reveals it.
+
+        The detail carries the token's length and the first eight characters of its SHA-256,
+        which matches the ``token_hash`` of the tap the device meant, without storing the
+        token itself.
+        """
+        text = (token or "").strip()
+        fingerprint = hashlib.sha256(text.encode()).hexdigest()[:8]
+        self.log_ingestion_error(
+            ip, "kegmon", IngestionErrorReason.UNKNOWN_TOKEN,
+            f"Token not found — tap not registered (length {len(text)}, sha256 {fingerprint})",
+        )
 
     def find_active_vessel_for_tap(self, tap: Tap) -> Optional[StorageVessel]:
         """Return the currently tapped vessel for a tap, or None."""

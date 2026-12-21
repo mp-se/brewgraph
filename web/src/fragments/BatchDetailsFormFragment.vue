@@ -256,8 +256,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
+import type { PropType } from 'vue'
+import type { StoredDevice } from '@/modules/deviceStore'
 import { global } from '@/modules/pinia'
 import DeviceColorSwatch from '@/components/DeviceColorSwatch.vue'
 import BatchYeastSelectorFragment from '@/fragments/BatchYeastSelectorFragment.vue'
@@ -270,9 +272,9 @@ const props = defineProps({
   gravityDeviceOptions: { type: Array, default: () => [] },
   pressureDeviceOptions: { type: Array, default: () => [] },
   tempControlDeviceOptions: { type: Array, default: () => [] },
-  gravityDevice: { type: Object, default: null },
-  pressureDevice: { type: Object, default: null },
-  chamberDevice: { type: Object, default: null },
+  gravityDevice: { type: Object as PropType<StoredDevice | null>, default: null },
+  pressureDevice: { type: Object as PropType<StoredDevice | null>, default: null },
+  chamberDevice: { type: Object as PropType<StoredDevice | null>, default: null },
   showControllerActive: { type: Boolean, default: false },
   isArchived: { type: Boolean, default: false },
   yeastSource: { type: Object, default: () => ({}) },

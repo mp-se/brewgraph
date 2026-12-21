@@ -129,7 +129,7 @@
   <div id="pageBottom"></div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { global, deviceStore } from '@/modules/pinia'
 import { apiFetch } from '@/modules/apiClient'
@@ -137,9 +137,9 @@ import { logDebug, logError } from '@/ui'
 import router from '@/modules/router'
 
 const deviceSelected = ref('')
-const deviceOptions = ref([])
-const deviceLog = ref([])
-const logStatusData = ref({})
+const deviceOptions = ref<{ label: string; value: string }[]>([])
+const deviceLog = ref<string[]>([])
+const logStatusData = ref<Record<string, Record<string, string | number>>>({})
 const canLoadOlder = ref(false)
 const nextLogChunk = ref({ generation: 0, before: 0 })
 
@@ -151,7 +151,7 @@ const logStatusLast = computed(() => {
 
 const logStatusSize = computed(() => {
   if (deviceSelected.value in logStatusData.value)
-    return logStatusData.value[deviceSelected.value].size || 0
+    return Number(logStatusData.value[deviceSelected.value].size) || 0
   return 0
 })
 
@@ -166,11 +166,11 @@ const deviceLogSize = computed(() => {
 })
 
 function goToBottom() {
-  document.getElementById('pageBottom').scrollIntoView({ behavior: 'smooth' })
+  document.getElementById('pageBottom')?.scrollIntoView({ behavior: 'smooth' })
 }
 
 function hideInfo() {
-  const l = []
+  const l: string[] = []
 
   deviceLog.value.forEach((e) => {
     if (e.search(' I: ') == -1) l.push(e)
@@ -180,7 +180,7 @@ function hideInfo() {
 }
 
 function hideWarn() {
-  const l = []
+  const l: string[] = []
 
   deviceLog.value.forEach((e) => {
     if (e.search(' W: ') == -1) l.push(e)
@@ -253,7 +253,7 @@ onMounted(() => {
   updateDeviceLogList()
 
   if (router.currentRoute.value.params.id != '*')
-    deviceSelected.value = router.currentRoute.value.params.id
+    deviceSelected.value = String(router.currentRoute.value.params.id)
 
   apiFetch('GET', 'system/self-test')
     .then((res) => {

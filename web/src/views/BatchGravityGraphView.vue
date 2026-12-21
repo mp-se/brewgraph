@@ -58,7 +58,8 @@
             ><app-button
               @click="apply"
               type="button"
-              variant="secondary" dense
+              variant="secondary"
+              class="gravity-filter-apply"
               :disabled="global.disabled"
             >
               Apply
@@ -212,9 +213,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Chart, registerables } from 'chart.js'
+import type { ChartConfiguration } from 'chart.js'
 import zoomPlugin from 'chartjs-plugin-zoom'
 import 'date-fns'
 import 'chartjs-adapter-date-fns'
@@ -234,16 +236,20 @@ import {
   applyLowPass
 } from '@/modules/gravityChartData'
 import { configureGravityChart } from '@/modules/gravityChartConfig'
+import type { GravityChartHandle } from '@/modules/gravityChartConfig'
+import type { ChartPoint } from '@/modules/gravityChartData'
+import type { GravityStats } from '@/modules/utils'
+import type { StoredGravity } from '@/modules/gravityStore'
 
-let chart = null // Chart instances stay outside Vue reactivity.
+let chart: Chart<'line', ChartPoint[]> | null = null // Chart instances stay outside Vue reactivity.
 onBeforeUnmount(() => chart?.destroy())
 
 Chart.register(...registerables, zoomPlugin)
 
-const infoFirstDay = ref(null)
-const infoLastDay = ref(null)
-const infoOG = ref(null)
-const infoFG = ref(null)
+const infoFirstDay = ref<string | null>(null)
+const infoLastDay = ref<string | null>(null)
+const infoOG = ref<number | null>(null)
+const infoFG = ref<number | null>(null)
 const currentDataCount = ref(0)
 const batchName = ref('')
 
@@ -251,27 +257,29 @@ const lowpass = ref(4)
 
 watch(infoFirstDay, async (selected) => {
   logDebug('BatchGravityGraphView.watch(infoFirstDay)', selected)
-  chart.options.scales.x.min = localDateStart(selected)
-  chart.update()
+  const scale = chart?.options.scales?.x
+  if (scale) scale.min = localDateStart(selected ?? '')
+  chart?.update()
 })
 
 watch(infoLastDay, async (selected) => {
   logDebug('BatchGravityGraphView.watch(infoLastDay)', selected)
-  chart.options.scales.x.max = localDateEnd(selected)
-  chart.update()
+  const scale = chart?.options.scales?.x
+  if (scale) scale.max = localDateEnd(selected ?? '')
+  chart?.update()
 })
 
 const showStats = ref(true)
-const gravityList = ref(null)
-const gravityStats = ref(null)
+const gravityList = ref<StoredGravity[] | null>(null)
+const gravityStats = ref<GravityStats | null>(null)
 
-const gravityData = ref([])
-const gravityVelocityData = ref([])
+const gravityData = ref<ChartPoint[]>([])
+const gravityVelocityData = ref<ChartPoint[]>([])
 const hasVelocity = ref(false)
-const alcoholData = ref([])
-const batteryData = ref([])
-const temperatureData = ref([])
-const chamberData = ref([])
+const alcoholData = ref<ChartPoint[]>([])
+const batteryData = ref<ChartPoint[]>([])
+const temperatureData = ref<ChartPoint[]>([])
+const chamberData = ref<ChartPoint[]>([])
 
 const graphOptions = ref({
   gravity: true,
@@ -346,7 +354,7 @@ onMounted(async () => {
     gravityList.value = gl
 
     // Calculate statistics for the full dataset
-    gravityStats.value = getGravityDataAnalytics(gravityList.value)
+    gravityStats.value = getGravityDataAnalytics(gl)
     infoFirstDay.value = gravityStats.value.date.firstDate
     infoLastDay.value = gravityStats.value.date.lastDate
     infoOG.value = Number.parseFloat(
@@ -356,10 +364,10 @@ onMounted(async () => {
       new Number(gravityStats.value.gravity.min).toFixed(config.isGravitySG ? 3 : 2)
     )
 
-    gravityList.value.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+    gl.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
 
     try {
-      const chartOptions = {
+      const chartOptions: ChartConfiguration<'line', ChartPoint[]> = {
         type: 'line',
         data: { datasets: [] },
         options: {
@@ -381,9 +389,7 @@ onMounted(async () => {
                 pinch: {
                   enabled: true
                 },
-                zoom: {
-                  mode: 'xy'
-                }
+                mode: 'xy'
               }
             }
           }
@@ -396,9 +402,9 @@ onMounted(async () => {
         logError('BatchGravityGraphView.onMounted()', 'Unable to find the chart canvas')
       } else {
         // Create the chart
-        chart = new Chart(document.getElementById('gravityChart').getContext('2d'), chartOptions)
+        chart = new Chart((document.getElementById('gravityChart') as HTMLCanvasElement).getContext('2d')!, chartOptions)
         updateDataSet()
-        chart.update()
+        chart?.update()
         setTimeout(() => {
           filterAll()
         }, 100) // Quick fix so that data is always shown
@@ -412,14 +418,14 @@ onMounted(async () => {
 function apply() {
   logDebug('BatchGravityGraphView.apply()')
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function updateDataSet() {
   logDebug('BatchGravityGraphView.updateDataSet()')
 
-  const filteredGravityList = gravityList.value.filter(
-    (g) => !g.excluded && g.gravity >= infoFG.value && g.gravity <= infoOG.value
+  const filteredGravityList = (gravityList.value ?? []).filter(
+    (g) => !g.excluded && Number(g.gravity) >= Number(infoFG.value) && Number(g.gravity) <= Number(infoOG.value)
   )
 
   gravityStats.value = getGravityDataAnalytics(filteredGravityList)
@@ -435,8 +441,10 @@ function updateDataSet() {
   if (!hasVelocity.value) graphOptions.value = { ...graphOptions.value, velocity: false }
 
   currentDataCount.value = gravityData.value.length
+  if (!chart) return
   configureGravityChart(
-    chart,
+    // Chart's typings make config.options optional; the options passed to the constructor always carry scales.
+    chart as unknown as GravityChartHandle,
     graphOptions.value,
     {
       gravity: gravityData.value,
@@ -453,39 +461,44 @@ function updateDataSet() {
 function filter24h() {
   logDebug('BatchGravityGraphView.filter24h()')
 
+  if (!gravityStats.value) return
   infoFirstDay.value = shiftLocalDate(localTimestampParts(gravityStats.value.date.last).date, -1)
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filter48h() {
   logDebug('BatchGravityGraphView.filter48h()')
 
+  if (!gravityStats.value) return
   infoFirstDay.value = shiftLocalDate(localTimestampParts(gravityStats.value.date.last).date, -2)
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filter7d() {
   logDebug('BatchGravityGraphView.filter7d()')
 
+  if (!gravityStats.value) return
   const lastDay = localTimestampParts(gravityStats.value.date.last).date
   infoFirstDay.value = shiftLocalDate(lastDay, -7)
   infoLastDay.value = lastDay
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filterAll() {
   logDebug('BatchGravityGraphView.filterAll()')
 
+  if (!gravityStats.value) return
   infoFirstDay.value = localTimestampParts(gravityStats.value.date.first).date
   infoLastDay.value = localTimestampParts(gravityStats.value.date.last).date
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filterLowPass() {
+  if (!chart) return
   logDebug('BatchGravityGraphView.filterLowPass()', chart.data.datasets)
 
   for (let i = 0; i < chart.data.datasets.length; i++) {
@@ -504,6 +517,13 @@ function filterLowPass() {
   }
 
   currentDataCount.value = chart.data.datasets[0].data.length
-  chart.update()
+  chart?.update()
 }
 </script>
+
+<style scoped>
+/* Matches the height of the filter inputs beside it, so the button sits level with them. */
+.gravity-filter-apply {
+  min-height: 40px;
+}
+</style>

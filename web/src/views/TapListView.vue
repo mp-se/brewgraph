@@ -67,8 +67,8 @@
                   style="height: 22px"
                 />
                 <small class="text-grey-7"
-                  >{{ Number(getTappedVessel(t.id).volumeRemaining).toFixed(1) }} /
-                  {{ Number(getTappedVessel(t.id).totalVolume).toFixed(1) }} L</small
+                  >{{ Number(getTappedVessel(t.id)?.volumeRemaining).toFixed(1) }} /
+                  {{ Number(getTappedVessel(t.id)?.totalVolume).toFixed(1) }} L</small
                 >
               </template>
               <template v-else>
@@ -162,7 +162,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { config, global, tapStore, vesselStore } from '@/modules/pinia'
 import { logDebug } from '@/ui'
@@ -178,8 +178,8 @@ const { sortedIconClass, getSortedClass, sortList, applySortList } = useSortable
   true
 )
 
-const confirmDeleteMessage = ref(null)
-const confirmDeleteId = ref(null)
+const confirmDeleteMessage = ref<string | null>(null)
+const confirmDeleteId = ref('')
 const currentPage = ref(1)
 const ITEMS_PER_PAGE = 10
 
@@ -229,7 +229,7 @@ function tapVolumeProgress(vessel) {
   if (!vessel || vessel.volumeRemaining == null || !vessel.totalVolume) return 0
   return Math.max(
     0,
-    Math.min(100, Number((vessel.volumeRemaining / vessel.totalVolume) * 100).toFixed(0))
+    Math.min(100, Number(((vessel.volumeRemaining / vessel.totalVolume) * 100).toFixed(0)))
   )
 }
 
@@ -244,7 +244,7 @@ function deleteTap(id, name) {
   logDebug('TapListView.deleteTap()', id)
   confirmDeleteId.value = id
   confirmDeleteMessage.value = `Do you want to delete tap "${name}"?`
-  document.getElementById('deleteTap').click()
+  document.getElementById('deleteTap')?.click()
 }
 
 const confirmDeleteCallback = async (result) => {

@@ -25,7 +25,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 from core.cache import delete_key, set_key_if_absent
-from core.enums import DeviceType, IngestionErrorReason
+from core.enums import DeviceType
 from core.middleware.auth import AuthContext, ingest_auth, retry_after_headers
 from core.utils import get_client_ip
 from oss.schemas.ingest import (
@@ -332,10 +332,7 @@ async def ingest_kegmon_beer(
     _check_device_request_quota(body.token)
     tap = ingestion_svc.resolve_tap(body.token)
     if tap is None:
-        ingestion_svc.log_ingestion_error(
-            get_client_ip(request), "kegmon", IngestionErrorReason.UNKNOWN_TOKEN,
-            "Token not found — tap not registered",
-        )
+        ingestion_svc.log_unknown_tap_token(get_client_ip(request), body.token)
         raise HTTPException(status_code=401, detail="Tap not registered")
 
     vessel = ingestion_svc.find_active_vessel_for_tap(tap)

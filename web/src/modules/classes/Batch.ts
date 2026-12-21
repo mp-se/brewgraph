@@ -8,6 +8,8 @@
  * disclosure, a separate Commercial License is required.
  * See LICENSE for details.
  */
+import type { PiniaModel } from '@/modules/piniaModel'
+
 
 /** What the batch's chamber controller is told right now; present only while control is active. */
 export interface ChamberStatus {
@@ -19,6 +21,13 @@ export interface ChamberStatus {
   stepNumber: number | null
   stepCount: number
   dayOfStep: number | null
+}
+
+/** The part of an active fermentation step the chamber status line displays. */
+export interface ChamberStep {
+  id: string
+  name?: string
+  days?: number
 }
 
 interface BatchParams {
@@ -215,7 +224,7 @@ export class Batch {
     this._status = status
   }
 
-  static compare(b1: Batch, b2: Batch): boolean {
+  static compare(b1: PiniaModel<Batch>, b2: PiniaModel<Batch>): boolean {
     return (
       b1.name === b2.name &&
       b1.description === b2.description &&

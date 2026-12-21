@@ -29,7 +29,7 @@
   </span>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 import { global } from '@/modules/pinia'
 import { parseBeerXml } from '@brewgraph/core'
@@ -37,14 +37,15 @@ import { logDebug } from '@/ui'
 
 const emit = defineEmits(['imported'])
 
-const fileInput = ref(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 
 function triggerImport() {
   fileInput.value?.click()
 }
 
-async function onFile(event) {
-  const file = event.target.files?.[0]
+async function onFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
   if (!file) return
   try {
     const xml = await file.text()
@@ -59,6 +60,6 @@ async function onFile(event) {
     logDebug('BeerXML import error', e)
     global.messageError = 'Failed to read BeerXML file'
   }
-  event.target.value = ''
+  input.value = ''
 }
 </script>

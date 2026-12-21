@@ -9,6 +9,8 @@
  * See LICENSE for details.
  */
 
+import type { PiniaModel } from '@/modules/piniaModel'
+
 // Device type — canonical Device.device_type enum values (renamed from `software`,
 // which used mixed-case display strings like 'Chamber-Controller')
 export const DEVICE_TYPE_UNKNOWN = ''
@@ -103,6 +105,7 @@ interface DeviceParams {
   batchRole?: string | null
   vesselId?: string | null
   failedIngestCounter?: number
+  lastSeenAt?: string | null
   gravityFormula?: string | null
   gravityFormulaUnit?: 'sg' | 'plato' | null
   gravityCalibrationData?: GravityCalibrationPoint[]
@@ -126,6 +129,7 @@ export class Device {
   private _batchRole: string | null
   private _vesselId: string | null
   private _failedIngestCounter: number
+  private _lastSeenAt: string | null
   private _gravityFormula: string | null
   private _gravityFormulaUnit: 'sg' | 'plato' | null
   private _gravityCalibrationData: GravityCalibrationPoint[]
@@ -148,6 +152,7 @@ export class Device {
     batchRole = null,
     vesselId = null,
     failedIngestCounter = 0,
+    lastSeenAt = null,
     gravityFormula = null,
     gravityFormulaUnit = null,
     gravityCalibrationData = []
@@ -169,12 +174,13 @@ export class Device {
     this._batchRole = batchRole ?? null
     this._vesselId = vesselId ?? null
     this._failedIngestCounter = failedIngestCounter ?? 0
+    this._lastSeenAt = lastSeenAt ?? null
     this._gravityFormula = gravityFormula ?? null
     this._gravityFormulaUnit = gravityFormulaUnit ?? null
     this._gravityCalibrationData = gravityCalibrationData ?? []
   }
 
-  static compare(d1: Device, d2: Device): boolean {
+  static compare(d1: PiniaModel<Device>, d2: PiniaModel<Device>): boolean {
     return (
       d1.name === d2.name &&
       d1.chipId === d2.chipId &&
@@ -216,6 +222,7 @@ export class Device {
       batchRole: (d.batchRole as string | null) ?? null,
       vesselId: (d.vesselId as string | null) ?? null,
       failedIngestCounter: (d.failedIngestCounter as number) ?? 0,
+      lastSeenAt: (d.lastSeenAt as string | null) ?? null,
       gravityFormula: (d.gravityFormula as string | null) ?? null,
       gravityFormulaUnit: (d.gravityFormulaUnit as 'sg' | 'plato' | null) ?? null,
       gravityCalibrationData: (d.gravityCalibrationData as GravityCalibrationPoint[]) ?? []
@@ -293,6 +300,9 @@ export class Device {
   }
   get failedIngestCounter() {
     return this._failedIngestCounter
+  }
+  get lastSeenAt() {
+    return this._lastSeenAt
   }
   get gravityFormula() { return this._gravityFormula }
   get gravityFormulaUnit() { return this._gravityFormulaUnit }

@@ -56,42 +56,57 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { gravityStore, batchStore } from '@/modules/pinia'
 import router from '@/modules/router'
 import { logDebug, logError } from '@/ui'
 import regression from 'regression'
 
-const gravityList = ref(null)
+interface GravityPoint {
+  gravity: number
+  created: string
+}
+
+interface DayVelocity {
+  day: string
+  first: number
+  last: number
+  min: number
+  max: number
+  points: number
+  linear: string
+  linearFirst: number
+  linearLast: number
+}
+
+const gravityList = ref<GravityPoint[] | null>(null)
 const batchName = ref('')
-const data = ref([])
+const data = ref<DayVelocity[]>([])
+
+const batchId = () => router.currentRoute.value.params.id as string
 
 onMounted(async () => {
   logDebug('BatchGravityTestView.onMounted()')
 
   gravityList.value = null
 
-  const b = await batchStore.getBatch(router.currentRoute.value.params.id)
+  const b = await batchStore.getBatch(batchId())
   if (b) batchName.value = b.name
 
-  const gl = await gravityStore.getGravityListForBatch(router.currentRoute.value.params.id)
+  const gl = (await gravityStore.getGravityListForBatch(batchId())) as GravityPoint[] | null
   if (gl) {
     gravityList.value = gl
     data.value = test(gravityList.value, 30)
   } else {
-    logError(
-      'BatchGravityTestView.onMounted()',
-      'Failed to load gravity',
-      router.currentRoute.value.params.id
-    )
+    logError('BatchGravityTestView.onMounted()', 'Failed to load gravity', batchId())
   }
 })
 
-function filterOutliers(data, limit) {
+function filterOutliers(data: GravityPoint[], limit: number) {
   if (!data || data.length === 0) return []
   let count = 0
-  const newList = []
+  const newList: GravityPoint[] = []
 
   let lastAccepted = data[0]
   newList.push(lastAccepted)
@@ -112,11 +127,11 @@ function filterOutliers(data, limit) {
   return newList
 }
 
-function test(gList, window) {
+function test(gList: GravityPoint[], window?: number) {
   if (!gList || gList.length === 0) return []
-  const result = []
+  const result: DayVelocity[] = []
 
-  const map = new Map()
+  const map = new Map<string, GravityPoint[]>()
 
   if (window === undefined) window = 96 // assume 15 minutes per day
 
@@ -126,15 +141,15 @@ function test(gList, window) {
   gList.forEach((g) => {
     const dateStr = g.created.substring(0, 10)
     if (!map.has(dateStr)) map.set(dateStr, [])
-    map.get(dateStr).push(g)
+    map.get(dateStr)!.push(g)
   })
 
   // Calculate the velocity for each day
-  map.keys().forEach((day) => {
-    const linear = []
+  Array.from(map.keys()).forEach((day) => {
+    const linear: [number, number][] = []
     let i = 0
 
-    map.get(day).forEach((g) => {
+    map.get(day)!.forEach((g) => {
       linear.push([i, g.gravity])
       i++
     })

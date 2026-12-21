@@ -4,7 +4,9 @@
 
 # pylint: disable=redefined-outer-name
 """Tests for new ingest endpoints: dispatch, kegmon/beer."""
-from unittest.mock import patch
+import hashlib
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from core.config import get_settings
 from core.enums import IngestionErrorReason
@@ -87,6 +89,28 @@ def test_kegmon_beer_unknown_token_is_logged(app_client):
     assert args[1] == "kegmon"
     assert args[2] == IngestionErrorReason.UNKNOWN_TOKEN
     assert "unknowntap" not in args[3]
+
+
+def test_kegmon_unknown_token_detail_carries_a_fingerprint(app_client):
+    """The rejection names the token's length and hash prefix so the tap it meant can be found."""
+    truncate_database()
+    token = "unknowntap"
+    with patch.object(IngestionService, "log_ingestion_error") as log:
+        app_client.post("/ingest/kegmon/beer", json={"token": f"  {token}\n"}, headers=HDR)
+    detail = log.call_args.args[3]
+    assert f"length {len(token)}" in detail
+    assert hashlib.sha256(token.encode()).hexdigest()[:8] in detail
+    assert token not in detail
+
+
+def test_kegmon_token_with_surrounding_whitespace_resolves_its_tap():
+    """A token pasted with a trailing space or line break still finds its tap."""
+    taps = MagicMock()
+    taps.find_by_token.return_value = "tap"
+    service = SimpleNamespace(_tap_svc=taps)
+    assert IngestionService.resolve_tap(service, " abc \n") == "tap"
+    taps.find_by_token.assert_called_once_with("abc")
+    assert IngestionService.resolve_tap(service, " \n") is None
 
 
 def test_kegmon_beer_missing_token_401(app_client):

@@ -158,47 +158,53 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Chart, registerables } from 'chart.js'
+import type { ChartConfiguration } from 'chart.js'
 import zoomPlugin from 'chartjs-plugin-zoom'
 import 'date-fns'
 import 'chartjs-adapter-date-fns'
 import { config, pressureStore, batchStore, global } from '@/modules/pinia'
 import { getPressureDataAnalytics, pressureToBAR, pressureToKPA, tempToF } from '@/modules/utils'
+import type { PressureStats } from '@/modules/utils'
+import type { StoredPressure } from '@/modules/pressureStore'
+import type { ChartPoint } from '@/modules/gravityChartData'
 import router from '@/modules/router'
 import { logDebug, logError } from '@/ui'
 import { localDateEnd, localDateStart, localTimestampParts, shiftLocalDate } from '@/core'
 
-let chart = null // Chart instances stay outside Vue reactivity.
+let chart: Chart<'line', ChartPoint[]> | null = null // Chart instances stay outside Vue reactivity.
 onBeforeUnmount(() => chart?.destroy())
 
 Chart.register(...registerables, zoomPlugin)
 
-const infoFirstDay = ref(null)
-const infoLastDay = ref(null)
+const infoFirstDay = ref<string | null>(null)
+const infoLastDay = ref<string | null>(null)
 const currentDataCount = ref(0)
 const batchName = ref('')
 
 watch(infoFirstDay, async (selected) => {
   logDebug('BatchPressureGraphView.watch(infoFirstDay)', selected)
-  chart.options.scales.x.min = localDateStart(selected)
-  chart.update()
+  const scale = chart?.options.scales?.x
+  if (scale) scale.min = localDateStart(selected ?? '')
+  chart?.update()
 })
 
 watch(infoLastDay, async (selected) => {
   logDebug('BatchPressureGraphView.watch(infoLastDay)', selected)
-  chart.options.scales.x.max = localDateEnd(selected)
-  chart.update()
+  const scale = chart?.options.scales?.x
+  if (scale) scale.max = localDateEnd(selected ?? '')
+  chart?.update()
 })
 
 const showStats = ref(true)
-const pressureList = ref(null)
-const pressureStats = ref(null)
+const pressureList = ref<StoredPressure[] | null>(null)
+const pressureStats = ref<PressureStats | null>(null)
 
-const pressureData = ref([])
-const batteryData = ref([])
-const temperatureData = ref([])
+const pressureData = ref<ChartPoint[]>([])
+const batteryData = ref<ChartPoint[]>([])
+const temperatureData = ref<ChartPoint[]>([])
 
 const graphOptions = ref({
   pressure: true,
@@ -231,23 +237,24 @@ onMounted(async () => {
 
   pressureList.value = null
 
-  const batch = await batchStore.getBatch(router.currentRoute.value.params.id)
+  const batchId = String(router.currentRoute.value.params.id)
+  const batch = await batchStore.getBatch(batchId)
   if (batch) batchName.value = batch.name
-  else global.messageError = 'Failed to load batch ' + router.currentRoute.value.params.id
+  else global.messageError = 'Failed to load batch ' + batchId
 
-  const gl = await pressureStore.getPressureListForBatch(router.currentRoute.value.params.id)
+  const gl = await pressureStore.getPressureListForBatch(batchId)
   if (gl && gl.length > 0) {
     pressureList.value = gl
 
     // Calculate statistics for the full dataset
-    pressureStats.value = getPressureDataAnalytics(pressureList.value)
+    pressureStats.value = getPressureDataAnalytics(gl)
     infoFirstDay.value = pressureStats.value.date.firstDate
     infoLastDay.value = pressureStats.value.date.lastDate
 
-    pressureList.value.sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+    gl.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
 
     try {
-      const chartOptions = {
+      const chartOptions: ChartConfiguration<'line', ChartPoint[]> = {
         type: 'line',
         data: { datasets: [] },
         options: {
@@ -282,9 +289,12 @@ onMounted(async () => {
         logError('BatchPressureGraphView.onMounted()', 'Unable to find the chart canvas')
       } else {
         // Create the chart
-        chart = new Chart(document.getElementById('pressureChart').getContext('2d'), chartOptions)
+        chart = new Chart(
+          (document.getElementById('pressureChart') as HTMLCanvasElement).getContext('2d')!,
+          chartOptions
+        )
         updateDataSet()
-        chart.update()
+        chart?.update()
         setTimeout(() => {
           filterAll()
         }, 100) // Quick fix so that data is always shown
@@ -296,12 +306,12 @@ onMounted(async () => {
 })
 
 function mapPressureData(pList) {
-  const result = []
+  const result: ChartPoint[] = []
 
   pList.forEach((p) => {
     if (p.pressure === null) return // a reading without pressure leaves a gap
     result.push({
-      x: p.created,
+      x: p.createdAt,
       y: parseFloat(
         new Number(
           config.isPressurePSI
@@ -318,12 +328,12 @@ function mapPressureData(pList) {
 }
 
 function mapBatteryData(pList) {
-  const result = []
+  const result: ChartPoint[] = []
 
   pList.forEach((p) => {
     if (p.battery !== null) {
       result.push({
-        x: p.created,
+        x: p.createdAt,
         y: parseFloat(new Number(p.battery).toFixed(2))
       })
     }
@@ -333,13 +343,13 @@ function mapBatteryData(pList) {
 }
 
 function mapTemperatureData(pList) {
-  const result = []
+  const result: ChartPoint[] = []
 
   pList.forEach((p) => {
     // -273 refers to invalid temperature or missing temperature sensor
     if (p.temperature !== null && p.temperature >= -270) {
       result.push({
-        x: p.created,
+        x: p.createdAt,
         y: parseFloat(
           new Number(config.isTempC ? p.temperature : tempToF(p.temperature)).toFixed(2)
         )
@@ -353,13 +363,13 @@ function mapTemperatureData(pList) {
 function apply() {
   logDebug('BatchPressureGraphView.apply()')
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function updateDataSet() {
   logDebug('BatchPressureGraphView.updateDataSet()')
 
-  const filteredPressureList = pressureList.value.filter((p) => !p.excluded)
+  const filteredPressureList = (pressureList.value ?? []).filter((p) => !p.excluded)
 
   pressureStats.value = getPressureDataAnalytics(filteredPressureList)
 
@@ -372,6 +382,9 @@ function updateDataSet() {
 }
 
 function configureChart(config) {
+  if (!chart) return
+  const scales = chart.config.options?.scales
+  if (!scales) return
   chart.data.datasets = []
 
   if (config.pressure) {
@@ -388,7 +401,7 @@ function configureChart(config) {
   }
 
   if (config.pressure) {
-    chart.config.options.scales.yPressure = {
+    scales.yPressure = {
       type: 'linear',
       position: 'left',
       title: {
@@ -397,8 +410,8 @@ function configureChart(config) {
       }
     }
   } else {
-    if (chart.config.options.scales.yPressure) {
-      delete chart.config.options.scales.yPressure
+    if (scales.yPressure) {
+      delete scales.yPressure
     }
   }
 
@@ -416,7 +429,7 @@ function configureChart(config) {
   }
 
   if (config.temperature) {
-    chart.config.options.scales.yTemp = {
+    scales.yTemp = {
       type: 'linear',
       position: 'right',
       title: {
@@ -425,8 +438,8 @@ function configureChart(config) {
       }
     }
   } else {
-    if (chart.config.options.scales.yTemp) {
-      delete chart.config.options.scales.yTemp
+    if (scales.yTemp) {
+      delete scales.yTemp
     }
   }
 
@@ -444,7 +457,7 @@ function configureChart(config) {
   }
 
   if (config.battery) {
-    chart.config.options.scales.yVolt = {
+    scales.yVolt = {
       type: 'linear',
       position: 'right',
       title: {
@@ -453,12 +466,12 @@ function configureChart(config) {
       }
     }
   } else {
-    if (chart.config.options.scales.yVolt) {
-      delete chart.config.options.scales.yVolt
+    if (scales.yVolt) {
+      delete scales.yVolt
     }
   }
 
-  chart.config.options.scales.x = {
+  scales.x = {
     type: 'time',
     time: {
       unit: 'hour',
@@ -469,8 +482,8 @@ function configureChart(config) {
         month: 'd HH:mm'
       }
     },
-    min: pressureStats.value.date.first,
-    max: pressureStats.value.date.last
+    min: pressureStats.value?.date.first,
+    max: pressureStats.value?.date.last
   }
 
   logDebug('AAAA:', chart.getInitialScaleBounds())
@@ -480,35 +493,39 @@ function configureChart(config) {
 function filter24h() {
   logDebug('BatchPressureGraphView.filter24h()')
 
+  if (!pressureStats.value) return
   infoFirstDay.value = shiftLocalDate(localTimestampParts(pressureStats.value.date.last).date, -1)
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filter48h() {
   logDebug('BatchPressureGraphView.filter48h()')
 
+  if (!pressureStats.value) return
   infoFirstDay.value = shiftLocalDate(localTimestampParts(pressureStats.value.date.last).date, -2)
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filter7d() {
   logDebug('BatchPressureGraphView.filter7d()')
 
+  if (!pressureStats.value) return
   const lastDay = localTimestampParts(pressureStats.value.date.last).date
   infoFirstDay.value = shiftLocalDate(lastDay, -7)
   infoLastDay.value = lastDay
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 
 function filterAll() {
   logDebug('BatchPressureGraphView.filterAll()')
 
+  if (!pressureStats.value) return
   infoFirstDay.value = localTimestampParts(pressureStats.value.date.first).date
   infoLastDay.value = localTimestampParts(pressureStats.value.date.last).date
   updateDataSet()
-  chart.update()
+  chart?.update()
 }
 </script>

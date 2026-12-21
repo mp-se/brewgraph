@@ -115,7 +115,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { global, deviceStore, batchStore, config } from '@/modules/pinia'
 import { logDebug } from '@/ui'
@@ -123,10 +123,15 @@ import ChamberStatusLine from '@/components/ChamberStatusLine.vue'
 import FermentationStepFragment from '@/fragments/FermentationStepFragment.vue'
 import DeviceColorSwatch from '@/components/DeviceColorSwatch.vue'
 import router from '@/modules/router'
+import type { Batch, Device } from '@/modules/classes'
+import type { ChamberStep } from '@/modules/classes/Batch'
+import type { EditorFermentationStep } from '@/core/fermentation/steps'
 
-const batch = ref(null)
-const device = ref(null)
-const activeSteps = ref([])
+type ActiveStep = EditorFermentationStep & ChamberStep & { deviceId?: string }
+
+const batch = ref<Batch | null>(null)
+const device = ref<Device | null>(null)
+const activeSteps = ref<ActiveStep[]>([])
 
 // Everything about what the controller is told comes from the batch's chamberStatus, which the
 // server resolves with the same function the controller's poll uses; nothing is derived here.
@@ -134,12 +139,12 @@ const chamberControlActive = computed(() => batch.value?.chamberControlActive ==
 const chamberStatus = computed(() => batch.value?.chamberStatus ?? null)
 
 async function reloadBatch() {
-  const reloaded = await batchStore.getBatch(batch.value.id)
+  const reloaded = await batchStore.getBatch(batch.value!.id)
   if (reloaded) batch.value = reloaded
 }
 
 onMounted(async () => {
-  const batchId = router.currentRoute.value.params.id
+  const batchId = router.currentRoute.value.params.id as string
   logDebug('BatchFermentationControlView.onMounted()', batchId)
 
   const batchResult = await batchStore.getBatch(batchId)
@@ -150,7 +155,7 @@ onMounted(async () => {
   batch.value = batchResult
 
   const steps = await deviceStore.getFermentationSteps(batchId)
-  if (steps) activeSteps.value = steps
+  if (steps) activeSteps.value = steps as ActiveStep[]
 
   // The controller is whichever device the steps were created against. `Batch` has no
   // chamber field in this app — `fermentationChamber` exists only in the backup format,
@@ -164,24 +169,24 @@ onMounted(async () => {
 
 async function activateExistingSteps() {
   logDebug('BatchFermentationControlView.activateExistingSteps()')
-  const activated = await deviceStore.activateFermentationSteps(batch.value.id)
+  const activated = await deviceStore.activateFermentationSteps(batch.value!.id)
   if (activated) {
-    activeSteps.value = activated
+    activeSteps.value = activated as ActiveStep[]
     await reloadBatch()
     global.messageSuccess = 'Chamber control activated'
   } else {
     global.messageError = 'Steps saved, but chamber control could not be activated'
-    activeSteps.value = (await deviceStore.getFermentationSteps(batch.value.id)) ?? []
+    activeSteps.value = ((await deviceStore.getFermentationSteps(batch.value!.id)) ?? []) as ActiveStep[]
   }
 }
 
 function confirmDeactivate() {
-  document.getElementById('confirmDeactivate').click()
+  document.getElementById('confirmDeactivate')?.click()
 }
 
 async function deactivateCallback() {
   logDebug('BatchFermentationControlView.deactivateCallback()')
-  const success = await deviceStore.deactivateFermentationSteps(batch.value.id)
+  const success = await deviceStore.deactivateFermentationSteps(batch.value!.id)
   if (success) {
     await reloadBatch()
     global.messageSuccess = 'Chamber control deactivated'
@@ -191,14 +196,14 @@ async function deactivateCallback() {
 }
 
 function confirmAdvance() {
-  document.getElementById('confirmAdvance').click()
+  document.getElementById('confirmAdvance')?.click()
 }
 
 async function advanceCallback() {
   logDebug('BatchFermentationControlView.advanceCallback()')
-  const advanced = await deviceStore.advanceFermentationStep(batch.value.id)
+  const advanced = await deviceStore.advanceFermentationStep(batch.value!.id)
   if (advanced) {
-    activeSteps.value = (await deviceStore.getFermentationSteps(batch.value.id)) ?? []
+    activeSteps.value = ((await deviceStore.getFermentationSteps(batch.value!.id)) ?? []) as ActiveStep[]
     await reloadBatch()
     global.messageSuccess = 'Advanced to next step'
   } else {
@@ -207,12 +212,12 @@ async function advanceCallback() {
 }
 
 function confirmClear() {
-  document.getElementById('confirmClearSteps').click()
+  document.getElementById('confirmClearSteps')?.click()
 }
 
 async function clearStepsCallback() {
   logDebug('BatchFermentationControlView.clearStepsCallback()')
-  const success = await deviceStore.deleteFermentationSteps(batch.value.id)
+  const success = await deviceStore.deleteFermentationSteps(batch.value!.id)
   if (success) {
     global.messageSuccess = 'Active fermentation steps cleared'
     activeSteps.value = []

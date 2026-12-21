@@ -253,10 +253,11 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { Device } from '@/modules/classes'
+import type { StoredDevice } from '@/modules/deviceStore'
 import { global, preferences, deviceStore, batchStore } from '@/modules/pinia'
 import { apiFetch } from '@/modules/apiClient'
 import { logDebug, logInfo, logError } from '@/ui'
@@ -267,10 +268,10 @@ import AppRowAction from '@/components/AppRowAction.vue'
 import AppRowActions from '@/components/AppRowActions.vue'
 import { detectId, detectMdns, detectPlatform, detectDeviceType as detectDeviceTypeFromStatus } from '@/modules/detect'
 
-const confirmDeleteMessage = ref(null)
-const confirmDeleteId = ref(null)
+const confirmDeleteMessage = ref<string | null>(null)
+const confirmDeleteId = ref('')
 
-const deviceList = ref(null)
+const deviceList = ref<StoredDevice[] | null>(null)
 const currentPage = ref(1)
 const ITEMS_PER_PAGE = 10
 const { updatedDeviceData } = storeToRefs(global)
@@ -284,7 +285,7 @@ const { sortedIconClass, getSortedClass, sortList, applySortList } = useSortable
 
 watch(updatedDeviceData, () => {
   filterDeviceList()
-  applySortList(deviceList.value)
+  applySortList(deviceList.value ?? [])
   if (currentPage.value > totalPages.value) currentPage.value = totalPages.value
 })
 
@@ -318,10 +319,10 @@ const deviceTypeOptions = ref([
   { label: 'iSpindel', value: 'ispindel' }
 ])
 
-const searchOptions = ref([])
+const searchOptions = ref<{ label: string; value: string; host?: string; type?: string; name?: string }[]>([])
 const searchSelected = ref('')
-const devicesWithLog = ref([])
-let releaseSearchBusy = null
+const devicesWithLog = ref<string[]>([])
+let releaseSearchBusy: (() => void) | null = null
 
 onUnmounted(() => {
   releaseSearchBusy?.()
@@ -331,7 +332,7 @@ onMounted(() => {
   logDebug('DeviceListView.onMounted()')
   filterDeviceList()
   fetchDeviceLogList()
-  applySortList(deviceList.value)
+  applySortList(deviceList.value ?? [])
 })
 
 function fetchDeviceLogList() {
@@ -346,7 +347,7 @@ function fetchDeviceLogList() {
       if (!res.ok) throw res
       return res.json()
     })
-    .then((json) => {
+    .then((json: string[]) => {
       json.forEach((chipId) => {
         if (!chipId.endsWith('.log.1')) {
           chipId = chipId.replace('.log', '')
@@ -368,9 +369,9 @@ function filterDeviceList() {
   deviceList.value = []
   deviceStore.deviceList.forEach((d) => {
     if (preferences.deviceListFilterDeviceType == '*') {
-      deviceList.value.push(d)
+      deviceList.value?.push(d)
     } else {
-      if (d.deviceType == preferences.deviceListFilterDeviceType) deviceList.value.push(d)
+      if (d.deviceType == preferences.deviceListFilterDeviceType) deviceList.value?.push(d)
     }
   })
 }
@@ -383,7 +384,7 @@ if (currentPage.value > totalPages.value) {
 async function toggleDeviceLogging(id) {
   logDebug('DeviceListView.toggleDeviceLogging()', id)
 
-  const d = deviceList.value.find((device) => device.id == id)
+  const d = deviceList.value?.find((device) => device.id == id)
   if (!d) return
 
   const previous = d.collectLogs
@@ -400,7 +401,7 @@ async function toggleDeviceLogging(id) {
 watch(deviceListFilterDeviceType, async (selected) => {
   logDebug('DeviceListView.watch(filterDeviceType)', selected)
   filterDeviceList()
-  applySortList(deviceList.value)
+  applySortList(deviceList.value ?? [])
 })
 
 const confirmDeleteCallback = async (result) => {
@@ -424,7 +425,7 @@ const deleteDevice = (id, name) => {
 
   confirmDeleteMessage.value = "Do you really want to delete device '" + name + "'"
   confirmDeleteId.value = id
-  document.getElementById('deleteDevice').click()
+  document.getElementById('deleteDevice')?.click()
 }
 
 function openUrl(url) {
@@ -438,7 +439,7 @@ async function search() {
   global.clearMessages()
   searchOptions.value = []
   searchSelected.value = ''
-  document.getElementById('searchDevice').click()
+  document.getElementById('searchDevice')?.click()
 
   /*
   searchOptions.value = [{ label: "- none -", value: "", host: "", type: "", name: "" }]
@@ -489,10 +490,14 @@ async function detectDeviceType(url) {
   const releaseBusy = global.acquireBusy()
   try {
     // This should detect the GravityMon, KegMon and PressureMon device type
-    const status = await deviceStore.proxyRequest('GET', url + '/api/status', '', '')
+    // The device's status document is a JSON object.
+    const status = (await deviceStore.proxyRequest('GET', url + '/api/status', '', '')) as Record<
+      string,
+      unknown
+    >
     logDebug('DeviceView.fetchConfigEspFwkV1()', status)
 
-    const device = new Device(0, '', '', '', '', '', '', url, '', false)
+    const device = new Device({ url })
     device.chipId = detectId(status)
     device.mdns = detectMdns(status)
     device.chipFamily = detectPlatform(status)

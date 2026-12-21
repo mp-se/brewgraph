@@ -206,9 +206,10 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import type { StorageVessel } from '@/modules/classes'
 import { global, vesselStore, batchStore } from '@/modules/pinia'
 import {
   VESSEL_TYPE_KEG,
@@ -230,13 +231,13 @@ const { sortedIconClass, getSortedClass, sortList, applySortList } = useSortable
   true
 )
 
-const vesselList = ref(null)
+const vesselList = ref<StorageVessel[] | null>(null)
 const statusFilter = ref('all')
 const batchFilter = ref('all')
 const currentPage = ref(1)
 const ITEMS_PER_PAGE = 10
-const confirmDeleteMessage = ref(null)
-const confirmDeleteId = ref(null)
+const confirmDeleteMessage = ref<string | null>(null)
+const confirmDeleteId = ref('')
 const route = useRoute()
 const { updatedVesselData } = storeToRefs(global)
 
@@ -282,7 +283,7 @@ function goToPage(page) {
 
 function volumeProgress(v) {
   if (!v.totalVolume || v.totalVolume === 0) return 0
-  return Math.max(0, Math.min(100, Number((v.volumeRemaining / v.totalVolume) * 100).toFixed(0)))
+  return Math.max(0, Math.min(100, Number(((v.volumeRemaining / v.totalVolume) * 100).toFixed(0))))
 }
 
 function statusBadgeClass(status) {
@@ -334,7 +335,7 @@ function deleteVessel(id, name) {
   logDebug('VesselListView.deleteVessel()', id)
   confirmDeleteId.value = id
   confirmDeleteMessage.value = `Do you want to delete vessel "${name}"? This cannot be undone.`
-  document.getElementById('deleteVessel').click()
+  document.getElementById('deleteVessel')?.click()
 }
 
 const confirmDeleteCallback = async (result) => {

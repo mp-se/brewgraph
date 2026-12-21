@@ -17,7 +17,7 @@ import { fetchAllNumberedPages } from '@brewgraph/core'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredVessel = PiniaModel<StorageVessel>
+export type StoredVessel = PiniaModel<StorageVessel>
 
 export const useVesselStore = defineStore('vesselStore', {
   state: () => ({
@@ -109,7 +109,7 @@ export const useVesselStore = defineStore('vesselStore', {
       return json ? StorageVessel.fromJson(json) : null
     },
 
-    async addVessel(v: StorageVessel): Promise<StorageVessel | null> {
+    async addVessel(v: StoredVessel): Promise<StorageVessel | null> {
       logDebug('vesselStore.addVessel()', v.toJson())
       const json = await apiJson<Record<string, unknown>>('POST', 'vessels', v.toJson(), {
         okStatuses: [201]
@@ -117,7 +117,7 @@ export const useVesselStore = defineStore('vesselStore', {
       return json ? StorageVessel.fromJson(json) : null
     },
 
-    async updateVessel(v: StorageVessel): Promise<StorageVessel | null> {
+    async updateVessel(v: StoredVessel): Promise<StorageVessel | null> {
       logDebug('vesselStore.updateVessel()', v.id, v.toJson())
       const json = await apiJson<Record<string, unknown>>('PATCH', 'vessels/' + v.id, v.toJson(), {
         okStatuses: [200]
@@ -134,7 +134,7 @@ export const useVesselStore = defineStore('vesselStore', {
      * tap"; sending the full object would make every field an assertion and turn an
      * unrelated stale value into an unintended change.
      */
-    async assignBatch(vesselId: string, batchId: string | null): Promise<StorageVessel | null> {
+    async assignBatch(vesselId: string, batchId: string | null): Promise<StoredVessel | null> {
       logDebug('vesselStore.assignBatch()', vesselId, batchId)
       const json = await apiJson<Record<string, unknown>>(
         'PATCH',

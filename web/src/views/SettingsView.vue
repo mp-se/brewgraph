@@ -163,7 +163,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 import { QBtnToggle } from 'quasar'
 import { global, config, preferences } from '@/modules/pinia'
@@ -185,8 +185,8 @@ const darkModeOptions = [
 
 const isSaving = ref(false)
 
-const isValidInterval = (value) => Number.isInteger(value) && value >= 7 && value <= 365
-const intervalRule = (value) =>
+const isValidInterval = (value: number) => Number.isInteger(value) && value >= 7 && value <= 365
+const intervalRule = (value: number) =>
   isValidInterval(value) || 'Enter a whole number of days between 7 and 365'
 
 const saveSettings = async () => {

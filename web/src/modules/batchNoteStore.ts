@@ -15,7 +15,7 @@ import { BatchNote } from '@/modules/classes'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredBatchNote = PiniaModel<BatchNote>
+export type StoredBatchNote = PiniaModel<BatchNote>
 
 export const useBatchNoteStore = defineStore('batchNoteStore', {
   state: () => ({

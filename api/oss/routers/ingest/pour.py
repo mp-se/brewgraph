@@ -74,10 +74,7 @@ async def _process_pour(payload: dict, ctx: IngestContext) -> Response:
 
     tap = ctx.ingestion_svc.resolve_tap(token)
     if tap is None:
-        ctx.ingestion_svc.log_ingestion_error(
-            ctx.client_ip, "kegmon", IngestionErrorReason.UNKNOWN_TOKEN,
-            "Token not found — tap not registered",
-        )
+        ctx.ingestion_svc.log_unknown_tap_token(ctx.client_ip, token)
         raise HTTPException(status_code=401, detail="Tap not registered")
 
     ctx.ingestion_svc.stamp_tap_last_seen(tap)

@@ -37,28 +37,28 @@
           <td>{{ step.order ?? index + 1 }}</td>
           <td>
             <input v-if="editable" type="text" class="app-native-input app-native-input--dense" :value="step.name"
-              @input="updateStep(index, 'name', $event.target.value)" />
+              @input="updateStep(index, 'name', ($event.target as HTMLInputElement).value)" />
             <span v-else>{{ step.name }}</span>
           </td>
           <td>
             <input v-if="editable" type="text" class="app-native-input app-native-input--dense" :value="step.type"
-              @input="updateStep(index, 'type', $event.target.value)" />
+              @input="updateStep(index, 'type', ($event.target as HTMLInputElement).value)" />
             <span v-else>{{ step.type }}</span>
           </td>
           <td>
             <input v-if="editable" type="number" class="app-native-input app-native-input--dense" style="width: 80px"
-              :value="displayTemperature(step.temp)" :step="stepFor('temperature')" @input="updateTemperature(index, Number($event.target.value))" />
+              :value="displayTemperature(step.temp)" :step="stepFor('temperature')" @input="updateTemperature(index, Number(($event.target as HTMLInputElement).value))" />
             <span v-else>{{ displayTemperature(step.temp) }}</span>
           </td>
           <td>
             <input v-if="editable" type="number" class="app-native-input app-native-input--dense" style="width: 70px"
-              :value="step.days" min="1" @input="updateStep(index, 'days', Number($event.target.value))" />
+              :value="step.days" min="1" @input="updateStep(index, 'days', Number(($event.target as HTMLInputElement).value))" />
             <span v-else>{{ step.days }}</span>
           </td>
           <td>{{ step.date }}</td>
           <td>
             <select v-if="editable" class="app-native-input app-native-input--dense" aria-label="Control"
-              :value="stepControl(step.control)" @change="updateStep(index, 'control', $event.target.value)">
+              :value="stepControl(step.control)" @change="updateStep(index, 'control', ($event.target as HTMLSelectElement).value)">
               <option value="fridge">Chamber</option>
               <option value="beer">Beer</option>
             </select>
@@ -77,26 +77,17 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
+import type { EditorFermentationStep } from '@/core/fermentation/steps'
 import { tempToC, tempToF, roundValue } from '@/modules/utils'
 import { stepControl } from '@/core/fermentation/steps'
 import { decimalsFor, stepFor } from '@/modules/useUnitConversion'
 
-const props = defineProps({
-  fermentationSteps: {
-    type: Array,
-    default: () => []
-  },
-  tempUnit: {
-    type: String,
-    default: 'C'
-  },
-  editable: {
-    type: Boolean,
-    default: true
-  }
-})
+const props = withDefaults(
+  defineProps<{ fermentationSteps?: EditorFermentationStep[]; tempUnit?: string; editable?: boolean }>(),
+  { fermentationSteps: () => [], tempUnit: 'C', editable: true }
+)
 
 const emit = defineEmits(['update:fermentationSteps'])
 
@@ -106,20 +97,20 @@ const editable = computed(() => {
 
 const steps = computed(() => props.fermentationSteps ?? [])
 
-function updateStep(index, field, value) {
+function updateStep(index: number, field: keyof EditorFermentationStep, value: string | number) {
   const updated = steps.value.map((s, i) => (i === index ? { ...s, [field]: value } : s))
   emit('update:fermentationSteps', updated)
 }
 
-function displayTemperature(temp) {
+function displayTemperature(temp: number) {
   return roundValue(props.tempUnit === 'F' ? tempToF(temp) : temp, decimalsFor('temperature'))
 }
 
-function updateTemperature(index, displayedTemp) {
+function updateTemperature(index: number, displayedTemp: number) {
   updateStep(index, 'temp', props.tempUnit === 'F' ? tempToC(displayedTemp) : displayedTemp)
 }
 
-function removeStep(index) {
+function removeStep(index: number) {
   const updated = steps.value.filter((_, i) => i !== index)
   emit('update:fermentationSteps', updated)
 }

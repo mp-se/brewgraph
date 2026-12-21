@@ -45,7 +45,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Chart, registerables } from 'chart.js'
 import zoomPlugin from 'chartjs-plugin-zoom'
@@ -59,25 +59,25 @@ import { logDebug, logError } from '@/ui'
 
 Chart.register(...registerables, zoomPlugin)
 
-let chart = null // Chart instances stay outside Vue reactivity.
+let chart: Chart<'line', { x: string; y: number }[]> | null = null // Chart instances stay outside Vue reactivity.
 onBeforeUnmount(() => chart?.destroy())
 
 const batchName = ref('')
-const tempData = ref([])
+const tempData = ref<{ x: string; y: number }[]>([])
 const loaded = ref(false)
 
-let firstDate = null
-let lastDate = null
+let firstDate = ''
+let lastDate = ''
 
 onMounted(async () => {
   logDebug('BatchTempChartView.onMounted()')
 
-  const batchId = router.currentRoute.value.params.id
+  const batchId = router.currentRoute.value.params.id as string
   const b = await batchStore.getBatch(batchId)
   if (b) batchName.value = b.name
   else global.messageError = 'Failed to load batch ' + batchId
 
-  const rows = await apiJson('GET', `batches/${batchId}/temp/chart`, undefined, { busy: false })
+  const rows = await apiJson<{ t: string; temp: number }[]>('GET', `batches/${batchId}/temp/chart`, undefined, { busy: false })
   loaded.value = true
 
   if (!rows || rows.length === 0) return
@@ -99,7 +99,7 @@ onMounted(async () => {
   }
 
   try {
-    chart = new Chart(document.getElementById('tempChart').getContext('2d'), {
+    chart = new Chart((document.getElementById('tempChart') as HTMLCanvasElement).getContext('2d')!, {
       type: 'line',
       data: {
         datasets: [
@@ -144,10 +144,12 @@ onMounted(async () => {
   }
 })
 
-function setRange(from, to) {
+function setRange(from: string, to: string) {
   if (!chart) return
-  chart.options.scales.x.min = from
-  chart.options.scales.x.max = to
+  const x = chart.options.scales?.x
+  if (!x) return
+  x.min = from
+  x.max = to
   chart.update()
 }
 

@@ -17,7 +17,7 @@ import { fetchAllCursorPages } from '@brewgraph/core'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredPressure = PiniaModel<Pressure>
+export type StoredPressure = PiniaModel<Pressure>
 
 interface CursorResponse {
   items: Record<string, unknown>[]
@@ -70,7 +70,7 @@ export const usePressureStore = defineStore('pressureStore', {
       return json ? json.map((p) => Pressure.fromJson(p)) : null
     },
 
-    async updatePressure(p: Pressure): Promise<boolean> {
+    async updatePressure(p: StoredPressure): Promise<boolean> {
       logDebug('pressureStore.updatePressure()', JSON.stringify(p.toJson()))
       return apiOk('PATCH', 'batches/' + p.batchId + '/pressure/' + p.id, p.toJson(), {
         okStatuses: [200]

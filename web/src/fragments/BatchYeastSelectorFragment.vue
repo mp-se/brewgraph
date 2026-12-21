@@ -112,7 +112,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { batchStore, config, global, yeastStrainStore } from '@/modules/pinia'
 import { stepFor } from '@/modules/useUnitConversion'
@@ -205,13 +205,13 @@ function link(strain) {
 
 const tempUnit = computed(() => (config.isTempC ? '°C' : '°F'))
 
-function temperatureModel(source) {
+function temperatureModel(source: { value: number | null }) {
   return computed({
     get() {
       if (source.value === null || source.value === undefined) return null
       return roundValue(config.isTempC ? source.value : tempToF(source.value), 1)
     },
-    set(shown) {
+    set(shown: number | '' | null | undefined) {
       source.value = shown === null || shown === '' || shown === undefined
         ? null
         : config.isTempC ? shown : tempToC(shown)

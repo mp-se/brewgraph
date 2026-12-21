@@ -165,7 +165,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import {
   config,
@@ -191,27 +191,30 @@ import { logDebug, logError } from '@/ui'
 import DeviceColorSwatch from '@/components/DeviceColorSwatch.vue'
 import HomeSystemStatusCards from '@/components/HomeSystemStatusCards.vue'
 import LatestReadingsFragment from '@/fragments/LatestReadingsFragment.vue'
+import type { DeviceStatus, SchedulerTask } from '@/components/HomeSystemStatusCards.vue'
+import type { DashboardBatch } from '@/modules/dashboardStore'
+import type { StoredPourEvent } from '@/modules/pourStore'
 
-const ticker = ref(null)
-const readingsTicker = ref(null)
+const ticker = ref<ReturnType<typeof setInterval> | null>(null)
+const readingsTicker = ref<ReturnType<typeof setInterval> | null>(null)
 
-const activeBatchList = ref([])
+const activeBatchList = ref<DashboardBatch[]>([])
 
-const chamberTemps = ref([])
-const kegmonTaps = ref([])
+const chamberTemps = ref<DeviceStatus[]>([])
+const kegmonTaps = ref<DeviceStatus[]>([])
 
-const schedulerStatus = ref(null)
-const fermentationControlList = ref([])
+const schedulerStatus = ref<SchedulerTask[] | null>(null)
+const fermentationControlList = ref<{ mdns: string; description: string }[]>([])
 
-const batchDeviceRoleOrder = { gravity: 0, pressure: 1, chamber: 2 }
+const batchDeviceRoleOrder: Record<string, number> = { gravity: 0, pressure: 1, chamber: 2 }
 
 /** Devices assigned to a batch, ordered consistently with the editor. */
 function getBatchDevices(batchId) {
   return deviceStore.deviceList
     .filter((device) => device.batchId === batchId)
     .sort((a, b) =>
-      (batchDeviceRoleOrder[a.batchRole] ?? Number.MAX_SAFE_INTEGER) -
-      (batchDeviceRoleOrder[b.batchRole] ?? Number.MAX_SAFE_INTEGER)
+      (batchDeviceRoleOrder[a.batchRole ?? ''] ?? Number.MAX_SAFE_INTEGER) -
+      (batchDeviceRoleOrder[b.batchRole ?? ''] ?? Number.MAX_SAFE_INTEGER)
     )
 }
 
@@ -220,7 +223,7 @@ function deviceRoleLabel(device) {
     gravity: 'Gravity',
     pressure: 'Pressure',
     chamber: 'Chamber'
-  }[device.batchRole] ?? 'Device'
+  }[device.batchRole ?? ''] ?? 'Device'
 }
 
 function deviceRoleShortLabel(device) {
@@ -228,7 +231,7 @@ function deviceRoleShortLabel(device) {
     gravity: 'G',
     pressure: 'P',
     chamber: 'C'
-  }[device.batchRole] ?? 'D'
+  }[device.batchRole ?? ''] ?? 'D'
 }
 
 const latestGravityReadings = computed(() =>
@@ -258,7 +261,7 @@ const latestPressureReadings = computed(() =>
     .slice(0, 5)
 )
 
-const latestPourReadings = ref([])
+const latestPourReadings = ref<StoredPourEvent[]>([])
 
 async function fetchLatestPourReadings() {
   logDebug('HomeView.fetchLatestPourReadings()')
@@ -364,7 +367,7 @@ function getPrediction(batch) {
     return null
   }
 
-  const elapsedHours = (new Date() - predictionAt) / (1000 * 60 * 60)
+  const elapsedHours = (new Date().getTime() - predictionAt) / (1000 * 60 * 60)
   const remainingHours = prediction.hoursLeft - elapsedHours
 
   if (remainingHours < 0.5) return 'DONE'
@@ -431,15 +434,6 @@ onMounted(async () => {
   activeBatchList.value = dashboardStore.batches
   await fetchLatestPourReadings()
 
-  for (const device of deviceStore.deviceList) {
-    if (device.deviceType == 'chamber_controller' && device.id > 0) {
-      const result = await deviceStore.getDevice(device.id)
-      if (result && result.stepList && result.stepList.length > 0) {
-        result.device.fermentationSteps = result.stepList
-        fermentationControlList.value.push(result.device)
-      }
-    }
-  }
 
   ticker.value = setInterval(async () => {
     await Promise.all([fetchScheduler(), fetchChamber(), fetchKegmon()])
@@ -478,9 +472,10 @@ async function fetchChamber() {
       })
     )
 
+    // The proxied status document is untyped JSON; a failed fetch is replaced by a mdns/url/error stub.
     chamberTemps.value = results.map((result, index) => {
       if (result.status === 'fulfilled' && result.value != null) {
-        return result.value
+        return result.value as DeviceStatus
       } else {
         const device = chamberList[index]
         logError(
@@ -492,7 +487,7 @@ async function fetchChamber() {
           mdns: device.mdns,
           url: device.url,
           error: 'Failed to fetch data'
-        }
+        } as unknown as DeviceStatus
       }
     })
   } catch (err) {
@@ -525,9 +520,10 @@ async function fetchKegmon() {
       })
     )
 
+    // The proxied status document is untyped JSON; a failed fetch is replaced by a mdns/url/error stub.
     kegmonTaps.value = results.map((result, index) => {
       if (result.status === 'fulfilled' && result.value != null) {
-        return result.value
+        return result.value as DeviceStatus
       } else {
         const device = kegmonList[index]
         logError(
@@ -539,7 +535,7 @@ async function fetchKegmon() {
           mdns: device.mdns,
           url: device.url,
           error: 'Failed to fetch data'
-        }
+        } as unknown as DeviceStatus
       }
     })
   } catch (err) {

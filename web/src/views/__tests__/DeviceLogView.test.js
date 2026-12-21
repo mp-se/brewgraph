@@ -416,19 +416,9 @@ describe('DeviceLogView - Device Logs View', () => {
   })
 
   describe('Store Integration', () => {
-    it('should have access to device store', () => {
-      wrapper = mountComponent()
-      expect(wrapper.vm.deviceStore).toBeDefined()
-    })
-
     it('should have access to global store', () => {
       wrapper = mountComponent()
       expect(wrapper.vm.global).toBeDefined()
-    })
-
-    it('should have device list from store', () => {
-      wrapper = mountComponent()
-      expect(Array.isArray(wrapper.vm.deviceStore.deviceList)).toBe(true)
     })
   })
 

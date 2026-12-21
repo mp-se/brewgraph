@@ -623,6 +623,15 @@ describe('DeviceListView.vue', () => {
         expect(mockDeviceStore.addDevice.mock.calls[0][0].toJson().deviceType).toBe('gravitymon')
       })
 
+      it('keeps the discovered address on the device it adds', async () => {
+        mockDeviceStore.proxyRequest.mockResolvedValueOnce({})
+        wrapper = mountWrapper()
+        await flushPromises()
+        mockDeviceStore.addDevice.mockClear()
+        await wrapper.vm.detectDeviceType('http://test.local')
+        expect(mockDeviceStore.addDevice.mock.calls[0][0].toJson().url).toBe('http://test.local')
+      })
+
       it('handles fetch failure during detection', async () => {
         mockDeviceStore.proxyRequest.mockRejectedValueOnce(new Error('Connection failed'))
         wrapper = mountWrapper()

@@ -17,7 +17,7 @@ import { fetchAllNumberedPages } from '@brewgraph/core'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredTap = PiniaModel<Tap>
+export type StoredTap = PiniaModel<Tap>
 
 export const useTapStore = defineStore('tapStore', {
   state: () => ({

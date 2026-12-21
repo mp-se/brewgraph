@@ -15,7 +15,7 @@ import { Integration } from '@/modules/classes'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredIntegration = PiniaModel<Integration>
+export type StoredIntegration = PiniaModel<Integration>
 
 export const useIntegrationStore = defineStore('integrationStore', {
   state: () => ({

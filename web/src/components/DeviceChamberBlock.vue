@@ -38,11 +38,14 @@
   </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import ChamberStatusLine from '@/components/ChamberStatusLine.vue'
+import type { Batch } from '@/modules/classes'
+import type { PiniaModel } from '@/modules/piniaModel'
+import type { ChamberStep } from '@/modules/classes/Batch'
 
-defineProps({
-  batch: { type: Object, default: null },
-  steps: { type: Array, default: () => [] }
+withDefaults(defineProps<{ batch?: PiniaModel<Batch> | null; steps?: ChamberStep[] }>(), {
+  batch: null,
+  steps: () => []
 })
 </script>

@@ -26,15 +26,14 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
+import type { GravityStats } from '@/modules/utils'
 
-const props = defineProps({
-  modelValue: {
-    type: Object,
-    default: null
-  }
-})
+const props = withDefaults(
+  defineProps<{ modelValue?: GravityStats | null }>(),
+  { modelValue: null }
+)
 
 const daysFermenting = computed(() => {
   if (!props.modelValue || !props.modelValue.date.first || !props.modelValue.date.last) return ''

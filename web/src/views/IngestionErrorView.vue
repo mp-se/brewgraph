@@ -75,16 +75,32 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { global } from '@/modules/pinia'
 import { apiFetch } from '@/modules/apiClient'
 import { logDebug } from '@/ui'
 import { formatLocalTimestamp } from '@/core'
 
-const logList = ref(null)
+interface IngestionError {
+  id: string
+  createdAt: string
+  deviceType: string
+  sourceType: string
+  reason: string
+  ipAddress: string
+  errorDetail: string
+}
+
+interface IngestionPage {
+  items: IngestionError[]
+  hasMore: boolean
+  nextCursor: string | null
+}
+
+const logList = ref<IngestionError[] | null>(null)
 const hasMore = ref(false)
-const nextCursor = ref(null)
+const nextCursor = ref<string | null>(null)
 
 onMounted(() => {
   logDebug('IngestionErrorView.onMounted()')
@@ -101,7 +117,7 @@ async function updateLogList() {
     const res = await apiFetch('GET', 'system/ingestion?limit=50')
     logDebug('IngestionErrorView.updateLogList()', res.status)
     if (!res.ok) throw res
-    const json = await res.json()
+    const json: IngestionPage = await res.json()
     logDebug('IngestionErrorView.updateLogList()', json)
     logList.value = json.items
     hasMore.value = json.hasMore
@@ -117,8 +133,8 @@ async function downloadAllRecords() {
   logDebug('IngestionErrorView.downloadAllRecords()')
 
   const releaseBusy = global.acquireBusy()
-  const allRecords = []
-  let cursor = null
+  const allRecords: IngestionError[] = []
+  let cursor: string | null = null
   const limit = 50
 
   try {
@@ -131,7 +147,7 @@ async function downloadAllRecords() {
       logDebug('IngestionErrorView.downloadAllRecords()', res.status)
       if (!res.ok) throw res
 
-      const json = await res.json()
+      const json: IngestionPage = await res.json()
       logDebug('IngestionErrorView.downloadAllRecords()', json)
 
       allRecords.push(...json.items)

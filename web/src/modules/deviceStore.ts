@@ -17,7 +17,13 @@ import { fetchAllNumberedPages } from '@brewgraph/core'
 import { apiJson, apiOk } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredDevice = PiniaModel<Device>
+export type StoredDevice = PiniaModel<Device>
+
+export interface MdnsHit {
+  name: string
+  host: string
+  type: string
+}
 
 export const useDeviceStore = defineStore('deviceStore', {
   state: () => ({
@@ -76,7 +82,7 @@ export const useDeviceStore = defineStore('deviceStore', {
       return json ? Device.fromJson(json) : null
     },
 
-    async updateDevice(d: Device): Promise<Device | null> {
+    async updateDevice(d: StoredDevice): Promise<Device | null> {
       logDebug('deviceStore.updateDevice()', d.id, d.toJson())
       const json = await apiJson<Record<string, unknown>>(
         'PATCH',
@@ -87,7 +93,7 @@ export const useDeviceStore = defineStore('deviceStore', {
       return json ? Device.fromJson(json) : null
     },
 
-    async addDevice(d: Device): Promise<Device | null> {
+    async addDevice(d: StoredDevice): Promise<Device | null> {
       logDebug('deviceStore.addDevice()', d.toJson())
       const json = await apiJson<Record<string, unknown>>('POST', 'devices', d.toJson(), {
         okStatuses: [201]
@@ -165,9 +171,9 @@ export const useDeviceStore = defineStore('deviceStore', {
       })
     },
 
-    async searchNetwork(): Promise<unknown[] | null> {
+    async searchNetwork(): Promise<MdnsHit[] | null> {
       logDebug('deviceStore.searchNetwork()')
-      return apiJson<unknown[]>('GET', 'devices/mdns', undefined, { busy: false })
+      return apiJson<MdnsHit[]>('GET', 'devices/mdns', undefined, { busy: false })
     },
 
     /**

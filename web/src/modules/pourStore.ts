@@ -17,7 +17,7 @@ import { fetchAllCursorPages } from '@brewgraph/core'
 import { apiJson } from '@/modules/apiClient'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredPourEvent = PiniaModel<PourEvent>
+export type StoredPourEvent = PiniaModel<PourEvent>
 
 export const usePourStore = defineStore('pourStore', {
   state: () => ({

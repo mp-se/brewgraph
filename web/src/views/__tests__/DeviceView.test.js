@@ -38,7 +38,7 @@ const piniaMocks = vi.hoisted(() => ({
     updateDevice: vi.fn(),
     regenerateToken: vi.fn(),
     getFermentationSteps: vi.fn().mockResolvedValue([]),
-    deleteDeviceFermentationSteps: vi.fn(),
+    deleteFermentationSteps: vi.fn(),
     proxyRequest: vi.fn()
   },
   vesselStore: {
@@ -127,7 +127,7 @@ describe('DeviceView - Enhanced', () => {
     piniaMocks.deviceStore.updateDevice.mockClear()
     piniaMocks.deviceStore.regenerateToken.mockReset()
     piniaMocks.deviceStore.getFermentationSteps.mockClear()
-    piniaMocks.deviceStore.deleteDeviceFermentationSteps.mockClear()
+    piniaMocks.deviceStore.deleteFermentationSteps.mockClear()
     piniaMocks.deviceStore.proxyRequest.mockClear()
   })
 
@@ -402,7 +402,7 @@ describe('DeviceView - Enhanced', () => {
       const wrapper = await createWrapper({ id: 'new' }, { interactiveDeviceControls: true })
       await flushPromises()
       wrapper.vm.device.config = { sample: true }
-      piniaMocks.deviceStore.deleteDeviceFermentationSteps.mockResolvedValue(true)
+      piniaMocks.deviceStore.deleteFermentationSteps.mockResolvedValue(true)
       await wrapper.vm.$nextTick()
       wrapper.vm.activeFermentationSteps = []
       await wrapper.vm.$nextTick()
@@ -429,7 +429,7 @@ describe('DeviceView - Enhanced', () => {
       wrapper.vm.deleteFermentationSteps()
       confirmLookup.mockRestore()
       await flushPromises()
-      expect(piniaMocks.deviceStore.deleteDeviceFermentationSteps).toHaveBeenCalledWith(wrapper.vm.device.id)
+      expect(piniaMocks.deviceStore.deleteFermentationSteps).toHaveBeenCalledWith(wrapper.vm.device.id)
       expect(piniaMocks.global.messageSuccess).toContain('Fermentation steps removed')
     })
   })
@@ -1028,13 +1028,13 @@ describe('DeviceView - Enhanced', () => {
       wrapper.vm.device = new Device({ id: 'device-1' })
       wrapper.vm.activeFermentationSteps = [{ id: 1 }]
       await wrapper.vm.$nextTick()
-      piniaMocks.deviceStore.deleteDeviceFermentationSteps.mockResolvedValueOnce(true)
+      piniaMocks.deviceStore.deleteFermentationSteps.mockResolvedValueOnce(true)
       await wrapper.find('.confirm-dialog-stub').trigger('click')
 
       expect(wrapper.vm.activeFermentationSteps).toBe(null)
       expect(piniaMocks.global.messageSuccess).toBe('Fermentation steps removed')
 
-      piniaMocks.deviceStore.deleteDeviceFermentationSteps.mockResolvedValueOnce(false)
+      piniaMocks.deviceStore.deleteFermentationSteps.mockResolvedValueOnce(false)
       await wrapper.find('.confirm-dialog-stub').trigger('click')
       expect(piniaMocks.global.messageError).toBe('Failed to remove fermentation steps')
     })

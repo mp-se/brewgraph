@@ -20,7 +20,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="reading in readings" :key="reading.id || reading.createdAt">
+          <tr v-for="reading in readings" :key="reading.id || reading.createdAt || undefined">
             <td>{{ formatTime(reading.createdAt) }}</td>
             <slot name="row" :reading="reading"></slot>
           </tr>
@@ -30,19 +30,15 @@
   </div>
 </template>
 
-<script setup>
-defineProps({
-  title: {
-    type: String,
-    default: 'Latest Readings'
-  },
-  readings: {
-    type: Array,
-    default: () => []
-  }
+<script setup lang="ts" generic="T extends { id?: string; createdAt: string | null }">
+withDefaults(defineProps<{ title?: string; readings?: T[] }>(), {
+  title: 'Latest Readings',
+  readings: () => []
 })
 
-function formatTime(ts) {
+defineSlots<{ headers(): unknown; row(props: { reading: T }): unknown }>()
+
+function formatTime(ts?: string | null) {
   if (!ts) return ''
   return ts.substring(0, 16).replace('T', ' ')
 }

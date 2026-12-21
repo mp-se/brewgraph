@@ -92,7 +92,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { global } from '@/modules/pinia'
 import { apiFetch } from '@/modules/apiClient'
@@ -123,9 +123,17 @@ function levelBadgeClass(level) {
   }
 }
 
-const logList = ref(null)
+interface SystemLogEntry {
+  id: string
+  createdAt: string | null
+  event: string
+  message: string
+  level: string
+}
+
+const logList = ref<SystemLogEntry[] | null>(null)
 const hasMore = ref(false)
-const nextCursor = ref(null)
+const nextCursor = ref<string | null>(null)
 
 onMounted(() => {
   logDebug('LogListView.onMounted()')
@@ -147,7 +155,7 @@ async function updateLogList() {
     logList.value = json.items
     hasMore.value = json.hasMore
     nextCursor.value = json.nextCursor
-    applySortList(logList.value)
+    if (logList.value) applySortList(logList.value)
   } catch {
     global.messageError = 'Failed to retrive list of system log enties'
   } finally {
@@ -159,7 +167,7 @@ async function downloadAllRecords() {
   logDebug('SystemLogView.downloadAllRecords()')
 
   const releaseBusy = global.acquireBusy()
-  const allRecords = []
+  const allRecords: unknown[] = []
   let cursor = null
   const limit = 50
 

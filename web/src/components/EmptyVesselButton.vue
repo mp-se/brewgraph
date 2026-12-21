@@ -53,9 +53,10 @@
 import { computed, ref } from 'vue'
 import { global, tapStore, vesselStore } from '@/modules/pinia'
 import type { StorageVessel } from '@/modules/classes'
+import type { PiniaModel } from '@/modules/piniaModel'
 
-const props = defineProps<{ vessel: StorageVessel; disabled?: boolean; unsaved?: boolean }>()
-const emit = defineEmits<{ emptied: [vessel: StorageVessel] }>()
+const props = defineProps<{ vessel: PiniaModel<StorageVessel>; disabled?: boolean; unsaved?: boolean }>()
+const emit = defineEmits<{ emptied: [vessel: PiniaModel<StorageVessel>] }>()
 
 const confirmOpen = ref(false)
 const isSaving = ref(false)

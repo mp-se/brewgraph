@@ -201,7 +201,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { config, pressureStore, batchStore, global } from '@/modules/pinia'
 import router from '@/modules/router'
@@ -210,6 +210,8 @@ import {
   getFormattedTemperature,
   getFormattedPressure
 } from '@/modules/utils'
+import type { PressureStats } from '@/modules/utils'
+import type { StoredPressure } from '@/modules/pressureStore'
 import { formatBattery } from '@/modules/batteryDisplay'
 import { logDebug, logError } from '@/ui'
 import { formatLocalTimestamp, localDateEnd, localDateStart } from '@/core'
@@ -222,8 +224,8 @@ import {
   applySortList
 } from '@/modules/ui'
 
-const pressureList = ref(null)
-const pressureStats = ref(null)
+const pressureList = ref<StoredPressure[] | null>(null)
+const pressureStats = ref<PressureStats | null>(null)
 const forceRender = ref(0)
 const showStats = ref(true)
 const {
@@ -239,15 +241,15 @@ function doSort(list, field, type) {
   resetPage()
 }
 
-const infoFirstDay = ref(null)
-const infoLastDay = ref(null)
+const infoFirstDay = ref<string | null>(null)
+const infoLastDay = ref<string | null>(null)
 
 const batchName = ref('')
 
 async function updatePressure(id) {
   logDebug('BatchPressureListView.updatePressure()', id)
 
-  for (const p of pressureList.value) {
+  for (const p of pressureList.value ?? []) {
     if (p.id == id) {
       logDebug('BatchPressureListView.updatePressure()', 'Found Record', p)
 
@@ -256,7 +258,7 @@ async function updatePressure(id) {
       const success = await pressureStore.updatePressure(p)
       if (success) {
         logDebug('BatchPressureListView.updatePressure()', 'Success')
-        pressureStats.value = getPressureDataAnalytics(pressureList.value)
+        pressureStats.value = getPressureDataAnalytics(pressureList.value ?? [])
       } else {
         // A failed save puts the switch back.
         p.excluded = previous
@@ -268,15 +270,15 @@ async function updatePressure(id) {
 }
 
 async function apply() {
-  const last = localDateEnd(infoLastDay.value)
-  const first = localDateStart(infoFirstDay.value)
+  const last = localDateEnd(infoLastDay.value ?? '')
+  const first = localDateStart(infoFirstDay.value ?? '')
 
   // logDebug('BatchPressureListView.apply()', first, last, infoOG.value, infoFG.value)
   logDebug('BatchPressureListView.apply()', first, last)
 
   const releaseBusy = global.acquireBusy()
   try {
-    for (const p of pressureList.value) {
+    for (const p of pressureList.value ?? []) {
       const date = Date.parse(p.createdAt)
       let excluded = true
 
@@ -295,7 +297,7 @@ async function apply() {
     }
     logDebug('BatchPressureListView.apply()', 'Completed')
     forceRender.value++
-    pressureStats.value = getPressureDataAnalytics(pressureList.value)
+    pressureStats.value = getPressureDataAnalytics(pressureList.value ?? [])
   } finally {
     releaseBusy()
   }
@@ -306,7 +308,7 @@ async function activateAll() {
 
   const releaseBusy = global.acquireBusy()
   try {
-    for (const p of pressureList.value) {
+    for (const p of pressureList.value ?? []) {
       if (p.excluded) {
         p.excluded = false
         const success = await pressureStore.updatePressure(p)
@@ -319,7 +321,7 @@ async function activateAll() {
     }
     logDebug('BatchPressureListView.activateAll()', 'Completed')
     forceRender.value++
-    pressureStats.value = getPressureDataAnalytics(pressureList.value)
+    pressureStats.value = getPressureDataAnalytics(pressureList.value ?? [])
   } finally {
     releaseBusy()
   }
@@ -331,18 +333,18 @@ onMounted(async () => {
 
   pressureList.value = null
 
-  const b = await batchStore.getBatch(router.currentRoute.value.params.id)
+  const b = await batchStore.getBatch(String(router.currentRoute.value.params.id))
   if (b) batchName.value = b.name
 
-  const pl = await pressureStore.getPressureListForBatch(router.currentRoute.value.params.id, 500, {
+  const pl = await pressureStore.getPressureListForBatch(String(router.currentRoute.value.params.id), 500, {
     includeExcluded: true
   })
   if (pl) {
     pressureList.value = pl
-    applySortList(pressureList.value)
+    applySortList(pressureList.value ?? [])
     logDebug('BatchPressureListView.onMounted()', pressureList.value)
 
-    pressureStats.value = getPressureDataAnalytics(pressureList.value)
+    pressureStats.value = getPressureDataAnalytics(pressureList.value ?? [])
 
     infoFirstDay.value = pressureStats.value.date.firstDate
     infoLastDay.value = pressureStats.value.date.lastDate

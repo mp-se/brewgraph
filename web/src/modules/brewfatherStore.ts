@@ -16,7 +16,7 @@ import { apiFetch } from '@/modules/apiClient'
 import { brewfatherRawToRefreshSource, type BrewfatherRefreshSource } from '@brewgraph/core'
 import type { PiniaModel } from '@/modules/piniaModel'
 
-type StoredBrewfatherBatch = PiniaModel<BrewfatherBatch>
+export type StoredBrewfatherBatch = PiniaModel<BrewfatherBatch>
 
 export const useBrewfatherStore = defineStore('brewfatherStore', {
   state: () => ({

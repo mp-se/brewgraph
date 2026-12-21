@@ -68,23 +68,56 @@
   </div>
 </template>
 
-<script setup>
-defineProps({
-  chamberTemps: { type: Array, default: () => [] },
-  kegmonTaps: { type: Array, default: () => [] },
-  fermentationControlList: { type: Array, default: () => [] },
-  schedulerStatus: { type: Array, default: null },
-  deviceCount: { type: Number, required: true },
-  batchCount: { type: Number, required: true },
-  vesselCount: { type: Number, required: true },
-  tapCount: { type: Number, required: true },
-  gravityCount: { type: Number, required: true },
-  pourCount: { type: Number, required: true },
-  pressureCount: { type: Number, required: true }
-})
+<script setup lang="ts">
+// What a chamber controller or KegMon reports on /api/status, or the failure that replaces it.
+export interface DeviceStatus {
+  mdns: string
+  error?: string
+  pid_fridge_temp_connected?: boolean
+  pid_fridge_temp?: number
+  pid_beer_temp_connected?: boolean
+  pid_beer_temp?: number
+  pid_temp_format?: string
+  pid_mode?: string
+  pid_beer_target_temp?: number
+  pid_fridge_target_temp?: number
+  beer_volume1: number
+  beer_volume2: number
+  glass1?: number
+  glass2?: number
+  temperature?: number
+  temp_format?: string
+}
 
-function prettySchedulerName(name) {
-  const names = {
+export interface SchedulerTask {
+  name: string
+  nextRunIn: number
+}
+
+withDefaults(
+  defineProps<{
+    chamberTemps?: DeviceStatus[]
+    kegmonTaps?: DeviceStatus[]
+    fermentationControlList?: { mdns: string; description: string }[]
+    schedulerStatus?: SchedulerTask[] | null
+    deviceCount: number
+    batchCount: number
+    vesselCount: number
+    tapCount: number
+    gravityCount: number
+    pourCount: number
+    pressureCount: number
+  }>(),
+  {
+    chamberTemps: () => [],
+    kegmonTaps: () => [],
+    fermentationControlList: () => [],
+    schedulerStatus: null
+  }
+)
+
+function prettySchedulerName(name: string) {
+  const names: Record<string, string> = {
     task_update_predictions: 'Fermentation ready prediction',
     task_check_database: 'Database maintenance',
     task_soft_delete_purge: 'Deleted data purge',
@@ -103,7 +136,7 @@ function prettySchedulerName(name) {
   return names[name] ?? 'Unknown mapping'
 }
 
-function prettySeconds(seconds) {
+function prettySeconds(seconds: number) {
   if (seconds < 60) return seconds + ' s'
   if (seconds < 3600) return Math.round(seconds / 60) + ' m'
   return Math.round(seconds / 3600) + ' h'

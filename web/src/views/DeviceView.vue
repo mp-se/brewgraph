@@ -316,7 +316,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { config, global, deviceStore, vesselStore, batchStore } from '@/modules/pinia'
 import { storeToRefs } from 'pinia'
@@ -339,22 +339,28 @@ import DeviceClassificationFields from '@/components/DeviceClassificationFields.
 import CodeViewModal from '@/components/CodeViewModal.vue'
 import { deviceConfigText, fetchDeviceConfigV1 } from '@/modules/deviceConfigFetch'
 import { describeFormulaFill, fillFormulaFromConfig } from '@/modules/backup/deviceConfigFormula'
+import type { StoredDevice } from '@/modules/deviceStore'
+import type { StoredBatch } from '@/modules/batchStore'
+import type { ChamberStep } from '@/modules/classes/Batch'
+import type { EditorFermentationStep } from '@/core/fermentation/steps'
 
 const render = ref('{}')
-const device = ref(null)
-const deviceSaved = ref(null)
-const activeFermentationSteps = ref(null)
+const device = ref<StoredDevice | null>(null)
+const deviceSaved = ref<StoredDevice | null>(null)
+// The step rows the API returns serve both the chamber block and the read-only step list.
+type ActiveStep = ChamberStep & EditorFermentationStep
+const activeFermentationSteps = ref<ActiveStep[] | null>(null)
 // The batch the chamber controller is linked to; its chamberStatus feeds the Chamber control block.
-const linkedBatch = ref(null)
+const linkedBatch = ref<StoredBatch | null>(null)
 const showValidation = ref(false)
 const isSaving = ref(false)
-const isGravityDevice = computed(() => ['gravitymon', 'ispindel'].includes(device.value?.deviceType) ||
+const isGravityDevice = computed(() => ['gravitymon', 'ispindel'].includes(device.value?.deviceType ?? '') ||
   (!device.value?.deviceType && !!device.value?.id))
 
 function deviceChanged() {
   logDebug('DeviceView.deviceChanged()')
 
-  if (device.value == null) return false
+  if (device.value == null || deviceSaved.value == null) return false
 
   global.deviceChanged = !Device.compare(device.value, deviceSaved.value)
   return global.deviceChanged
@@ -368,7 +374,7 @@ const viewConfig = () => {
 }
 
 const vesselOptions = computed(() => {
-  const opts = [{ label: '-- Disabled --', value: null }]
+  const opts: { label: string; value: string | null }[] = [{ label: '-- Disabled --', value: null }]
   vesselStore.vesselList.forEach((v) => {
     opts.push({ label: v.name, value: v.id })
   })
@@ -386,8 +392,9 @@ const hasDirectDeviceToken = computed(
 )
 
 const kegmonTapId = computed(() => {
-  if (!device.value?.isKegmon || !device.value.vesselId) return null
-  return vesselStore.vesselList.find((v) => v.id === device.value.vesselId)?.tapId ?? null
+  const d = device.value
+  if (!d?.isKegmon || !d.vesselId) return null
+  return vesselStore.vesselList.find((v) => v.id === d.vesselId)?.tapId ?? null
 })
 
 function isNew() {
@@ -397,24 +404,26 @@ function isNew() {
 const { updatedDeviceData } = storeToRefs(global)
 watch(updatedDeviceData, async () => {
   if (!device.value?.id || isNew()) return
-  const updated = deviceStore.deviceList.find((d) => d.id === device.value.id)
+  const currentId = device.value.id
+  const updated = deviceStore.deviceList.find((d) => d.id === currentId)
   // An SSE refresh may arrive just after create/save. Keep the rendered form and
   // its baseline in step; otherwise a successful save appears dirty again.
   // Preserve in-progress edits when another client changes this device.
-  if (updated && Device.compare(device.value, deviceSaved.value)) {
+  if (updated && deviceSaved.value && Device.compare(device.value, deviceSaved.value)) {
     device.value = updated
     deviceSaved.value = Device.fromJson(updated.toJson())
     global.deviceChanged = false
   }
   const steps = await deviceStore.getFermentationSteps(device.value.id)
-  if (steps && steps.length > 0) activeFermentationSteps.value = steps
+  if (steps && steps.length > 0) activeFermentationSteps.value = steps as ActiveStep[]
 })
 
 // The block follows the same batch events as the batch page.
 const { updatedBatchData } = storeToRefs(global)
 watch(updatedBatchData, () => {
-  if (!linkedBatch.value?.id) return
-  const updated = batchStore.batchList.find((b) => b.id === linkedBatch.value.id)
+  const linkedId = linkedBatch.value?.id
+  if (!linkedId) return
+  const updated = batchStore.batchList.find((b) => b.id === linkedId)
   if (updated) linkedBatch.value = updated
 })
 
@@ -429,7 +438,7 @@ onMounted(async () => {
     deviceSaved.value = new Device()
     device.value = new Device()
   } else {
-    const id = router.currentRoute.value.params.id
+    const id = String(router.currentRoute.value.params.id)
     const fromStore = deviceStore.deviceList.find((d) => d.id === id)
     const result = fromStore ?? (await deviceStore.getDevice(id))
     if (result) {
@@ -437,7 +446,7 @@ onMounted(async () => {
       device.value = result
       const steps = await deviceStore.getFermentationSteps(result.id)
       if (steps && steps.length > 0) {
-        activeFermentationSteps.value = steps
+        activeFermentationSteps.value = steps as ActiveStep[]
       }
       linkedBatch.value =
         result.isChamber && result.batchId ? await batchStore.getBatch(result.batchId) : null
@@ -454,7 +463,7 @@ onMounted(async () => {
 watch(
   () => device.value?.deviceType,
   () => {
-    if (device.value.isIspindel) {
+    if (device.value?.isIspindel) {
       device.value.chipFamily = CHIP_FAMILY_ESP8266
     }
   }
@@ -475,6 +484,7 @@ async function fetchConfigFromDevice() {
 }
 
 async function fetchConfigEspFwkV1() {
+  if (!device.value) return false
   const fetched = await fetchDeviceConfigV1(device.value, (...args) => deviceStore.proxyRequest(...args), (message) => {
     global.messageError = message
   })
@@ -485,6 +495,7 @@ async function fetchConfigEspFwkV1() {
 // The fetched configuration fills the formula fields of a device that has no formula and no
 // calibration points; the values reach the stored device through the ordinary save.
 function fillFormulaFromFetchedConfig() {
+  if (!device.value) return
   const fill = fillFormulaFromConfig(device.value)
   Object.assign(device.value, fill.fields)
   const filled = describeFormulaFill(fill)
@@ -505,11 +516,12 @@ watch(
 )
 
 // The API accepts only registered device types, so the form requires a choice.
-const deviceTypeError = computed(() =>
-  device.value && !deviceTypeOptions.some((o) => o.value === device.value.deviceType)
+const deviceTypeError = computed(() => {
+  const type = device.value?.deviceType
+  return device.value && !deviceTypeOptions.some((o) => o.value === type)
     ? 'Select a device type'
     : ''
-)
+})
 
 // Why Fetch config is unavailable; empty when the device can be fetched from.
 const fetchConfigBlocker = computed(() => {
@@ -532,6 +544,7 @@ function keepServerUrlError() {
 }
 
 function validateUrl() {
+  if (!device.value) return
   device.value.url =
     device.value.url.endsWith('/') || device.value.url.length < 7
       ? device.value.url
@@ -542,7 +555,7 @@ const save = async () => {
   logDebug('DeviceView.save()')
 
   validateUrl()
-  if (deviceTypeError.value) return
+  if (!device.value || deviceTypeError.value) return
   if (!validateCurrentForm()) return
 
   global.clearMessages()
@@ -588,6 +601,7 @@ const save = async () => {
 
 async function regenToken() {
   logDebug('DeviceView.regenToken()')
+  if (!device.value) return
   const newToken = await deviceStore.regenerateToken(device.value.id)
   if (newToken) {
     device.value.token = newToken
@@ -599,13 +613,14 @@ async function regenToken() {
 
 function deleteFermentationSteps() {
   logDebug('DeviceView.deleteFermentationSteps()')
-  document.getElementById('deleteFermentationSteps').click()
+  document.getElementById('deleteFermentationSteps')?.click()
 }
 
 async function deleteFermentationStepsCallback() {
   logDebug('DeviceView.deleteFermentationStepsCallback()')
 
-  const success = await deviceStore.deleteDeviceFermentationSteps(device.value.id)
+  if (!device.value) return
+  const success = await deviceStore.deleteFermentationSteps(device.value.id)
   logDebug('DeviceView.deleteFermentationSteps()', success)
   if (success) {
     global.messageSuccess = 'Fermentation steps removed'

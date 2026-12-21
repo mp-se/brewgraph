@@ -10,6 +10,7 @@
  */
 
 import { VESSEL_STATUS_CLEAN } from '@/core/settings/formats'
+import type { PiniaModel } from '@/modules/piniaModel'
 import { emptyResolvedBeer, parseResolvedBeer, type ResolvedBeer } from '@/core/vessels/resolvedBeer'
 
 interface StorageVesselParams {
@@ -171,7 +172,7 @@ export class StorageVessel {
     })
   }
 
-  static compare(v1: StorageVessel, v2: StorageVessel): boolean {
+  static compare(v1: PiniaModel<StorageVessel>, v2: PiniaModel<StorageVessel>): boolean {
     return (
       v1.name === v2.name &&
       (v1.batchId || null) === (v2.batchId || null) &&

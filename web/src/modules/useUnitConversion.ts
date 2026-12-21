@@ -146,28 +146,28 @@ export function usePressureConversion(batch: Ref<Record<string, number> | null>,
   return { displayValue, unit }
 }
 
-export function useVolumeConversion(
-  entity: Ref<Record<string, number | null> | null>,
-  field: string
-) {
+export function useVolumeConversion(entity: Ref<object | null>, field: string) {
+  // Any entity with a numeric litre field qualifies; the field is read and written by name.
+  const target = () => entity.value as Record<string, number | null> | null
   const displayValue = computed<number | null>({
     get() {
-      const liters = entity.value ? entity.value[field] : null
+      const e = target()
+      const liters = e ? e[field] : null
       if (liters === null || liters === undefined) return null
       if (config.isVolumeUs) return roundValue(volumeLtoUSGallon(liters), 2)
       if (config.isVolumeUk) return roundValue(volumeLtoUKGallon(liters), 2)
       return roundValue(liters, 3)
     },
     set(displayedValue: number | null) {
-      if (!entity.value) return
+      const e = target()
+      if (!e) return
       if (displayedValue === null || displayedValue === undefined) {
-        entity.value[field] = null
+        e[field] = null
         return
       }
-      if (config.isVolumeUs) entity.value[field] = roundValue(volumeUSGallonToL(displayedValue), 3)
-      else if (config.isVolumeUk)
-        entity.value[field] = roundValue(volumeUKGallonToL(displayedValue), 3)
-      else entity.value[field] = roundValue(displayedValue, 3)
+      if (config.isVolumeUs) e[field] = roundValue(volumeUSGallonToL(displayedValue), 3)
+      else if (config.isVolumeUk) e[field] = roundValue(volumeUKGallonToL(displayedValue), 3)
+      else e[field] = roundValue(displayedValue, 3)
     }
   })
 

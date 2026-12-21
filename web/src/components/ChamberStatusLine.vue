@@ -13,20 +13,21 @@
   <span data-test="chamber-status-text">{{ text }}</span>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { getFormattedTemperature } from '@/modules/utils'
+import type { ChamberStatus, ChamberStep } from '@/modules/classes/Batch'
 
 // The one wording of the chamber control status line, shared by the batch's fermentation
 // control page and the chamber controller's device page. Everything comes from the batch's
 // chamberStatus, which the server resolves with the function the controller's poll uses;
 // the steps only supply the display name and length of the step the status already names.
-const props = defineProps({
-  status: { type: Object, default: null },
-  steps: { type: Array, default: () => [] }
-})
+const props = withDefaults(
+  defineProps<{ status?: ChamberStatus | null; steps?: ChamberStep[] }>(),
+  { status: null, steps: () => [] }
+)
 
-const NO_TARGET_REASONS = {
+const NO_TARGET_REASONS: Record<string, string> = {
   no_chamber_controller: 'no chamber controller is selected on the batch',
   not_accepting_ingest: 'the batch does not accept readings',
   no_step_today: 'no step covers today'

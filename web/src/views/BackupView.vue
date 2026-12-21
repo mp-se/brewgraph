@@ -120,7 +120,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { batchStore, deviceStore, tapStore, vesselStore, global } from '@/modules/pinia'
 import { apiFetch } from '@/modules/apiClient'
@@ -135,7 +135,7 @@ import {
 
 const restoreProgress = ref(0)
 const backupProgress = ref(-1)
-const restoreFile = ref(null)
+const restoreFile = ref<File | null>(null)
 const restoreInProgress = ref(false)
 const detectedFormat = ref('')
 const confirmRestoreMessage = ref(
@@ -149,14 +149,14 @@ const fileSelected = computed(() => {
 
 watch(restoreFile, (file) => {
   detectedFormat.value = ''
-  if (fileSelected.value) peekFormat(file)
+  if (fileSelected.value && file) peekFormat(file)
 })
 
 function peekFormat(file) {
   const reader = new FileReader()
   reader.addEventListener('load', (e) => {
     try {
-      const data = JSON.parse(e.target.result)
+      const data = JSON.parse(String(e.target?.result))
       detectedFormat.value = describeBackupFormat(data)
     } catch {
       detectedFormat.value = 'Unknown (parse error)'
@@ -239,16 +239,16 @@ function buildRestoreDeps(data) {
       restoreProgress.value = Math.min(restoreProgress.value + increment, 99)
     },
     refreshDevices: async () => {
-      return deviceStore.getDeviceList()
+      return (await deviceStore.getDeviceList()) !== null
     },
     refreshBatches: async () => {
-      return batchStore.getBatchList()
+      return (await batchStore.getBatchList()) !== null
     },
     refreshTaps: async () => {
-      return tapStore.getTapList()
+      return (await tapStore.getTapList()) !== null
     },
     refreshVessels: async () => {
-      return vesselStore.getVesselList()
+      return (await vesselStore.getVesselList()) !== null
     }
   }
 }
@@ -262,7 +262,7 @@ function buildRestoreDeps(data) {
  */
 function describeRestoreFailures(report) {
   if (!report) return ''
-  const parts = []
+  const parts: string[] = []
   // Singular and plural are both spelled out: appending "s" turns "batch" into
   // "batchs".
   for (const [one, many, counts] of [
@@ -359,7 +359,7 @@ function restore() {
   // Restore deletes every existing device, batch, tap and vessel before loading
   // the file — confirm before that step, not after, same as any other
   // destructive action in this app.
-  document.getElementById('confirmRestore').click()
+  document.getElementById('confirmRestore')?.click()
 }
 
 const confirmRestoreCallback = (result) => {
@@ -376,12 +376,12 @@ function performRestore() {
   const releaseBusy = global.acquireBusy()
   global.restoreInProgress = true
   restoreInProgress.value = true
-  logInfo('BackupView.performRestore()', 'Selected file: ' + restoreFile.value.name)
+  logInfo('BackupView.performRestore()', 'Selected file: ' + restoreFile.value?.name)
 
   const reader = new FileReader()
   reader.addEventListener('load', async (e) => {
     try {
-      const data = JSON.parse(e.target.result)
+      const data = JSON.parse(String(e.target?.result))
       const { software } = data?.meta ?? {}
 
       // A BrewGraph backup is a brewgraph-batch-export-v1 document and carries
@@ -417,7 +417,7 @@ function performRestore() {
       finishRestore(releaseBusy)
     }
   })
-  reader.readAsText(restoreFile.value)
+  if (restoreFile.value) reader.readAsText(restoreFile.value)
 }
 </script>
 

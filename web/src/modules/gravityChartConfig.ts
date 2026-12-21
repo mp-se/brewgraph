@@ -35,7 +35,7 @@ const LINE_DEFAULTS = {
   tension: 0.4
 }
 
-interface GravityChartHandle {
+export interface GravityChartHandle {
   config: { options: { scales: Record<string, unknown> } }
   data: {
     datasets: Array<{

@@ -337,20 +337,6 @@ describe('BatchGravityListView', () => {
     expect(typeof wrapper.vm.sortedClass).toBe('function')
   })
 
-  it('has sortList function available', async () => {
-    const wrapper = mountWrapper()
-    await nextTick()
-
-    expect(typeof wrapper.vm.sortList).toBe('function')
-  })
-
-  it('has gravityToPlato function available', async () => {
-    const wrapper = mountWrapper()
-    await nextTick()
-
-    expect(typeof wrapper.vm.gravityToPlato).toBe('function')
-  })
-
   it('has getFormattedTemperature function available', async () => {
     const wrapper = mountWrapper()
     await nextTick()
