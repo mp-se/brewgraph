@@ -134,6 +134,11 @@ describe('Batch - Data Class', () => {
       expect(batch.abvMeasured).toBe(5.5)
       expect(batch.toJson().abvMeasured).toBeUndefined()
       expect(Batch.fromJson({ id: 'x', name: 'N' }).abvMeasured).toBeNull()
+
+      batch.abvMeasured = 6
+      expect(batch.abvMeasured).toBe(6)
+      expect(batch.toJson().abvMeasured).toBeUndefined()
+      expect(Batch.compare(batch, Batch.fromJson({ id: 'x', name: 'N', abv: 5 }))).toBe(true)
     })
 
     it('should default missing optional fields', () => {

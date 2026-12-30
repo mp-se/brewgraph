@@ -233,7 +233,7 @@ import { stepFor } from '@/modules/useUnitConversion'
 import { logDebug, logError } from '@/ui'
 
 // A reading whose device omitted the gravity shows "--", never a zero.
-const formatGravity = (gravity) => {
+const formatGravity = (gravity: number | null | undefined) => {
   if (gravity === null || gravity === undefined) return '--'
   return config.isGravitySG ? Number(gravity).toFixed(3) : Number(gravityToPlato(gravity)).toFixed(2)
 }
@@ -246,6 +246,7 @@ import {
   sortList,
   applySortList
 } from '@/modules/ui'
+import type { SortType } from '@/modules/ui'
 
 const gravityList = ref<StoredGravity[] | null>(null)
 const gravityStats = ref<GravityStats | null>(null)
@@ -259,8 +260,8 @@ const {
   resetPage
 } = usePagination(gravityList, 100)
 
-function doSort(list, field, type) {
-  sortList(list, field, type)
+function doSort(list: object[] | null, field: string, type: SortType) {
+  sortList(list ?? [], field, type)
   resetPage()
 }
 
@@ -271,7 +272,7 @@ const infoFG = ref<number | null>(null)
 
 const batchName = ref('')
 
-async function updateGravity(id) {
+async function updateGravity(id: number) {
   logDebug('BatchGravityListView.updateGravity()', id)
 
   for (const g of gravityList.value ?? []) {

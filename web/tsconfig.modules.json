@@ -5,5 +5,5 @@
     "noImplicitThis": true,
     "allowJs": false
   },
-  "include": ["src/modules/**/*.ts", "src/vite-env.d.ts", "types/vue-shim.d.ts"]
+  "include": ["src/modules/**/*.ts", "src/vite-env.d.ts", "types/vue-shim.d.ts", "types/regression.d.ts"]
 }

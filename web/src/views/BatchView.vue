@@ -171,7 +171,14 @@ import {
   brewersFriendDuplicateWarning,
   findBrewersFriendDuplicate
 } from '@brewgraph/core'
-import type { StagedDryHop } from '@brewgraph/core'
+import type {
+  BeerXmlImport,
+  BrewersFriendBatchFields,
+  RefreshableFields,
+  StagedDryHop,
+  YeastSource
+} from '@brewgraph/core'
+import type { StoredBrewfatherBatch } from '@/modules/brewfatherStore'
 
 const batch = ref<StoredBatch | null>(null)
 const batchSaved = ref<StoredBatch | null>(null)
@@ -179,7 +186,7 @@ const showValidation = ref(false)
 const isSaving = ref(false)
 const batchForm = ref<HTMLFormElement | null>(null)
 // What the last import named as its yeast; the strain selector filters and suggests by it.
-const yeastSource = ref({})
+const yeastSource = ref<YeastSource>({})
 const yeastNotice = ref('')
 const duplicateWarning = ref('')
 
@@ -207,24 +214,34 @@ function validateBatchForm() {
   return false
 }
 
+type ServerFields = Pick<StoredBatch, 'status' | 'packageDate' | 'abvMeasured'>
+
+function setServerField<K extends keyof ServerFields>(
+  target: ServerFields,
+  field: K,
+  value: ServerFields[K]
+) {
+  target[field] = value
+}
+
 /*
  * Re-read the batch after a vessel is filled from it.
  *
  * Packaging is a server-side consequence of the vessel link, not something this view
- * asked for, so the fields it changes — status, package date, measured OG/FG — are
- * only knowable by asking. Replaces the old `packaged` event from the package modal,
+ * asked for, so the fields it changes — status, package date and the measured ABV — are only
+ * knowable by asking. Replaces the old `packaged` event from the package modal,
  * which could hand them over directly because it made the change itself.
  */
 async function reloadBatchStatus() {
   if (!batch.value) return
   const updated = await batchStore.getBatch(batch.value.id)
   if (!updated) return
-  for (const field of ['status', 'packageDate', 'ogMeasured', 'fgMeasured']) {
-    batch.value[field] = updated[field]
+  for (const field of ['status', 'packageDate', 'abvMeasured'] as const) {
+    setServerField(batch.value, field, updated[field])
     // Move the saved baseline too. These values came *from* the server, so they are
     // already persisted; without this the form compares against a stale baseline and
     // shows "Save needed" for an edit the user never made.
-    if (batchSaved.value) batchSaved.value[field] = updated[field]
+    if (batchSaved.value) setServerField(batchSaved.value, field, updated[field])
   }
 }
 
@@ -243,7 +260,7 @@ async function archiveBatch() {
   if (updated) {
     batch.value.status = updated.status
     if (batchSaved.value) batchSaved.value.status = updated.status
-    global.messageSuccess = 'Batch archived'
+    global.messageSuccess = 'Batch archived, devices freed'
   } else {
     global.messageError = 'Failed to archive batch'
   }
@@ -262,7 +279,7 @@ async function unarchiveBatch() {
   }
 }
 
-function applyBeerXmlImport(imported) {
+function applyBeerXmlImport(imported: BeerXmlImport) {
   if (!batch.value) return
   if (imported.name)              batch.value.name              = imported.name
   if (imported.style)             batch.value.style             = imported.style
@@ -353,7 +370,7 @@ watch(updatedBatchData, async () => {
   }
 })
 
-function applyBrewfatherLink(b) {
+function applyBrewfatherLink(b: StoredBrewfatherBatch) {
   logDebug('BatchView.applyBrewfatherLink()', b?.brewfatherId)
   if (!batch.value) return
 
@@ -381,7 +398,7 @@ function applyBrewfatherLink(b) {
     stagedDryHops.value = b.dryHops.map((h) => ({
       name: h.name,
       amount: h.amount,
-      triggerHoursBefore: h.triggerHoursBefore
+      triggerHoursBefore: h.trigger_hours_before
     }))
   }
 }
@@ -390,7 +407,7 @@ function applyBrewfatherLink(b) {
 // The duplicate lookup reads the batches the app already holds (the batch list, and the dashboard
 // rows, which carry the imported session id without their notes) and makes no request; the batch
 // being edited is not a duplicate of itself.
-function applyBrewersFriendImport(fields) {
+function applyBrewersFriendImport(fields: BrewersFriendBatchFields) {
   if (!batch.value) return
   batch.value.name = fields.name
   if (fields.style) batch.value.style = fields.style
@@ -411,31 +428,47 @@ function clearBrewfatherLink() {
   if (batch.value) batch.value.brewfatherBatchId = ''
 }
 
-const REFRESHABLE_FIELDS = [
+const REFRESHABLE_FIELDS: (keyof RefreshableFields)[] = [
   'name', 'style', 'brewer', 'og', 'fg', 'ibu', 'ebc', 'volume', 'carbonationVolumes', 'notes',
   'yeast', 'yeastProductId', 'yeastAttenuationMin', 'yeastAttenuationMax', 'yeastTempMin',
   'yeastTempMax', 'yeastFlocculation', 'yeastType'
 ]
 
+// Copies one refreshable field; the key and the value share the field's type.
+function setField<K extends keyof RefreshableFields>(
+  target: Partial<RefreshableFields>,
+  field: K,
+  value: RefreshableFields[K] | undefined
+) {
+  target[field] = value
+}
+
 // A field counts as empty for a Brewfather refresh only when it is empty in the editor and in
 // the saved batch, so neither an unsaved edit nor a saved value is ever offered for replacement.
 const refreshCurrent = computed(() => {
-  const current = {}
+  const current: Partial<RefreshableFields> = {}
   for (const field of REFRESHABLE_FIELDS) {
     const edited = batch.value?.[field]
     const empty = edited === null || edited === undefined || edited === ''
-    current[field] = empty ? batchSaved.value?.[field] : edited
+    setField(current, field, empty ? batchSaved.value?.[field] : edited)
   }
   return current
 })
 
 // The refresh was written to the server as one update of just these fields; take them into the
 // editor and its saved baseline so the form shows no unsaved change for them.
-function applyBrewfatherRefresh({ fields, yeastSource: source }) {
+function applyBrewfatherRefresh({
+  fields,
+  yeastSource: source
+}: {
+  fields: Partial<RefreshableFields>
+  yeastSource?: YeastSource | null
+}) {
   if (!batch.value) return
-  for (const [field, value] of Object.entries(fields)) {
-    batch.value[field] = value
-    if (batchSaved.value) batchSaved.value[field] = value
+  for (const field of REFRESHABLE_FIELDS) {
+    if (!(field in fields)) continue
+    setField(batch.value, field, fields[field])
+    if (batchSaved.value) setField(batchSaved.value, field, fields[field])
   }
   if (source?.name) yeastSource.value = source
 }
@@ -484,7 +517,7 @@ onMounted(async () => {
 
 })
 
-async function syncDeviceAssignments(batchId) {
+async function syncDeviceAssignments(batchId: string) {
   const roles = [
     {
       role: 'gravity',

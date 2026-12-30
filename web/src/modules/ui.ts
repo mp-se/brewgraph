@@ -13,7 +13,7 @@ import { computed, ref } from 'vue'
 import { logDebug } from '@/ui'
 import { sortRecords } from '@brewgraph/core'
 
-type SortType = 'str' | 'num' | 'date'
+export type SortType = 'str' | 'num' | 'date'
 
 interface SortingState {
   column: string

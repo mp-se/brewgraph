@@ -126,6 +126,10 @@ import {
   suggestStrains
 } from '@brewgraph/core'
 import AppAutocomplete from '@/ui/AppAutocomplete.vue'
+import type { YeastStrain } from '@/modules/yeastStrainStore'
+
+// A library strain, or the name and product identifier a batch already carries.
+type StrainOption = Pick<YeastStrain, 'productId' | 'name'> & Partial<YeastStrain>
 
 const yeast = defineModel('yeast', { type: String, default: '' })
 const yeastProductId = defineModel('yeastProductId', { type: String, default: '' })
@@ -152,11 +156,11 @@ const TYPE_OPTIONS = [{ value: '', label: '-' }, ...YEAST_TYPES.map((value) => (
 
 // A batch can carry a yeast that is not in the library (Brewfather sync, BeerXML import);
 // it is shown by name until the user picks a library strain.
-const selected = computed(() => (yeast.value || yeastProductId.value
+const selected = computed<StrainOption | null>(() => (yeast.value || yeastProductId.value
   ? { productId: yeastProductId.value, name: yeast.value }
   : null))
 
-function searchStrains(query) {
+function searchStrains(query: string) {
   return searchLibrary(yeastStrainStore.strains ?? [], query, {
     manufacturer: props.sourceManufacturer,
     suggestions: suggestions.value
@@ -182,7 +186,7 @@ const suggestions = computed(() => {
 
 // A strain's values are copied into the batch; the brewer may then change them, and the
 // batch does not follow later library updates.
-function copyProfile(strain) {
+function copyProfile(strain: StrainOption) {
   attenuationMin.value = strain.attenuationMin ?? null
   attenuationMax.value = strain.attenuationMax ?? null
   tempMin.value = strain.tempMinC ?? null
@@ -192,13 +196,13 @@ function copyProfile(strain) {
 }
 
 // Picking from the list adopts the library name; linking a suggestion keeps the brewer's text.
-function onSelect(strain) {
+function onSelect(strain: StrainOption | null | undefined) {
   yeast.value = strain?.name ?? ''
   yeastProductId.value = strain?.productId ?? ''
   if (strain) copyProfile(strain)
 }
 
-function link(strain) {
+function link(strain: StrainOption) {
   yeastProductId.value = strain.productId ?? ''
   copyProfile(strain)
 }

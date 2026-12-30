@@ -287,8 +287,8 @@ const statusFilterOptions = [
   { label: 'All', value: 'all' }
 ]
 
-function statusBadgeClass(status) {
-  const map = {
+function statusBadgeClass(status: string) {
+  const map: Record<string, string> = {
     fermenting: 'app-badge app-badge--warning',
     packaged: 'app-badge app-badge--positive',
     archived: 'app-badge app-badge--secondary'
@@ -337,11 +337,11 @@ onMounted(async () => {
   })
 })
 
-function vesselCountForBatch(batchId) {
+function vesselCountForBatch(batchId: string) {
   return vesselStore.vesselList.filter((v) => v.batchId === batchId).length
 }
 
-async function toggleAcceptIngest(id) {
+async function toggleAcceptIngest(id: string) {
   logDebug('BatchListView.toggleAcceptIngest()', id)
   for (const b of batchList.value ?? []) {
     if (b.id == id) {
@@ -420,11 +420,11 @@ watch(statusFilter, () => {
   applySortList(batchList.value ?? [])
 })
 
-async function archiveBatch(id, name) {
+async function archiveBatch(id: string, name: string) {
   logDebug('BatchListView.archiveBatch()', id, name)
   const result = await batchStore.archiveBatch(id)
   if (result) {
-    global.messageSuccess = 'Archived batch'
+    global.messageSuccess = 'Archived batch, devices freed'
     await batchStore.processEvent('update', id)
     filterBatchList()
     applySortList(batchList.value ?? [])
@@ -433,7 +433,7 @@ async function archiveBatch(id, name) {
   }
 }
 
-async function unarchiveBatch(id) {
+async function unarchiveBatch(id: string) {
   logDebug('BatchListView.unarchiveBatch()', id)
   const result = await batchStore.unarchiveBatch(id)
   if (result) {
@@ -446,7 +446,7 @@ async function unarchiveBatch(id) {
   }
 }
 
-const confirmDeleteCallback = async (result) => {
+const confirmDeleteCallback = async (result: boolean) => {
   logDebug('BatchListView.confirmDeleteCallback()', result)
 
   if (result) {
@@ -462,7 +462,7 @@ const confirmDeleteCallback = async (result) => {
   }
 }
 
-const deleteBatch = (id, name) => {
+const deleteBatch = (id: string, name: string) => {
   logDebug('BatchListView.deleteBatch()', id, name)
 
   confirmDeleteMessage.value = "Do you really want to delete batch '" + name + "'"

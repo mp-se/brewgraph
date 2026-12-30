@@ -69,6 +69,34 @@ def _add_interval_job(job: Callable[[], Awaitable[None]], **interval) -> None:
     )
 
 
+# A daily job fires once a day at a fixed clock time, so a restart never
+# postpones it.  The lock outlives a late start but expires well before the
+# next day's fire time.
+_DAILY_LOCK_TTL_SECONDS = 12 * 3600
+# A run delayed by a busy event loop or a short outage still counts as that
+# day's run; missed runs collapse into one.
+_DAILY_MISFIRE_GRACE_SECONDS = 3600
+
+
+def _add_daily_job(
+    job: Callable[[], Awaitable[None]], *, hour: int, minute: int = 0,
+) -> None:
+    """Register one named, replica-safe job that runs daily at hour:minute."""
+    scheduler.add_job(
+        _run_singleton_job,
+        "cron",
+        args=(job, _DAILY_LOCK_TTL_SECONDS),
+        id=job.__name__,
+        name=job.__name__,
+        replace_existing=True,
+        max_instances=1,
+        misfire_grace_time=_DAILY_MISFIRE_GRACE_SECONDS,
+        coalesce=True,
+        hour=hour,
+        minute=minute,
+    )
+
+
 def scheduler_shutdown() -> None:
     """Gracefully shutdown the background job scheduler."""
     logger.info("Shutting down scheduler")
@@ -87,8 +115,8 @@ async def task_check_database() -> None:
 
 
 async def task_soft_delete_purge() -> None:
-    """Daily hard-delete of soft-deleted rows past their grace period. Runs on its own
-    24h interval, separate from task_check_database's 6h log maintenance,
+    """Daily hard-delete of soft-deleted rows past their grace period. Runs once a
+    day at a fixed time, separate from task_check_database's 6h log maintenance,
     because this one is destructive and unrecoverable (no export) and its
     cadence is a deliberate product decision, not incidental to log cleanup.
     Grace period: Settings.soft_delete_purge_days (see core.log.soft_delete_purge).
@@ -104,7 +132,7 @@ def scheduler_setup(application: FastAPI) -> None:  # pylint: disable=unused-arg
 
     if get_settings().scheduler_enabled:
         _add_interval_job(task_check_database, hours=6)
-        _add_interval_job(task_soft_delete_purge, hours=24)
+        _add_daily_job(task_soft_delete_purge, hour=18)
         _add_interval_job(task_update_predictions, minutes=10)
         _add_interval_job(task_drain_gravity_forward_queue, seconds=30)
         _add_interval_job(task_reclaim_stale_gravity_forwards, seconds=60)
@@ -115,7 +143,7 @@ def scheduler_setup(application: FastAPI) -> None:  # pylint: disable=unused-arg
         _add_interval_job(task_drain_temp_forward_queue, seconds=30)
         _add_interval_job(task_reclaim_stale_temp_forwards, seconds=60)
         _add_interval_job(task_chamber_step_reminder, hours=2)
-        _add_interval_job(task_tap_line_reminder, hours=24)
+        _add_daily_job(task_tap_line_reminder, hour=18, minute=15)
     else:
         logger.warning("Scheduler disabled in configuration")
 

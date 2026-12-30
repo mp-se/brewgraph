@@ -7,19 +7,18 @@
 # disclosure, a separate Commercial License is required.
 # See LICENSE for details.
 
-"""Batch management API endpoints: lifecycle CRUD, vessels, and predictions.
+"""Batch management API endpoints: lifecycle CRUD and restore.
 
 Gravity/pressure/temp readings live in `batch_readings.py`; fermentation
 steps, notes, and dry hops live in `batch_steps.py` — both split out of this
 module (was ~990 lines bundling ~8 sub-resource concerns) and mounted on the
-same `/api/batches` prefix. Vessels and predictions stay here since they're
-each a single small endpoint, not a cluster of related operations.
+same `/api/batches` prefix.
 """
 import logging
 import math
 import uuid
 from datetime import datetime
-from typing import Any, List, Optional
+from typing import Any, Optional
 
 from fastapi import BackgroundTasks, Depends, Query
 from fastapi.routing import APIRouter
@@ -36,22 +35,17 @@ from oss.extensions.auth import oss_auth_provider as api_key_auth
 from oss.extensions.retention import \
     oss_retention_provider as get_retention_cutoff
 from oss.extensions.tenant import DEFAULT_TENANT_ID
-from oss.schemas._page import CursorPage, Page, encode_cursor, parse_cursor
+from oss.schemas._page import Page
 from oss.schemas.batch import ChamberStatus
-from oss.schemas.prediction import PredictionResponse
 from oss.schemas.registry import get as _s
 from oss.services import (BatchDryHopService, BatchService, get_batch_service,
-                          get_dry_hop_service, get_prediction_service,
-                          get_vessel_service)
+                          get_dry_hop_service)
 from oss.services.chamber_status import resolve_batch_chamber_status
-from oss.services.prediction import PredictionService
-from oss.services.storage_vessel import StorageVesselService
 
 BatchCreate            = _s("BatchCreate")
 BatchUpdate            = _s("BatchUpdate")
 BatchResponse          = _s("BatchResponse")
 BatchListResponse      = _s("BatchListResponse")
-StorageVesselResponse   = _s("StorageVesselResponse")
 
 
 logger = logging.getLogger(__name__)
@@ -180,6 +174,9 @@ async def update_batch_by_id(
     system_log("batch_updated", f"Batch {updated.name} updated", level=LogLevel.INFO)
     background_tasks.add_task(notify_clients, "batch", "update", batch_id,
                                    DEFAULT_TENANT_ID, source="batch")
+    for device_id in batch_service.freed_device_ids:
+        background_tasks.add_task(notify_clients, "device", "update", device_id,
+                                       DEFAULT_TENANT_ID, source="batch")
     return updated
 
 
@@ -200,56 +197,6 @@ async def delete_batch_by_id(
     batch_service.soft_delete(batch_id)
     background_tasks.add_task(notify_clients, "batch", "delete", batch_id,
                                    DEFAULT_TENANT_ID, source="batch")
-
-
-# ---------------------------------------------------------------------------
-# Storage vessels sub-resource
-# ---------------------------------------------------------------------------
-
-@router.get(
-    "/{batch_id}/vessels",
-    tags=[BATCHES],
-    response_model=List[StorageVesselResponse],
-    dependencies=[Depends(api_key_auth)],
-    responses=NOT_FOUND_RESPONSES,
-)
-async def list_batch_vessels(
-    batch_id: uuid.UUID,
-    vessel_service: StorageVesselService = Depends(get_vessel_service),
-) -> List[Any]:
-    """List all storage vessels for a batch."""
-    logger.info("Endpoint GET /batches/%s/vessels", batch_id)
-    return vessel_service.list_active(batch_id=batch_id)
-
-
-# ---------------------------------------------------------------------------
-# Predictions sub-resource
-# ---------------------------------------------------------------------------
-
-@router.get(
-    "/{batch_id}/predictions",
-    tags=["predictions"],
-    response_model=CursorPage[PredictionResponse],
-    dependencies=[Depends(api_key_auth)],
-    responses=NOT_FOUND_RESPONSES,
-)
-async def get_batch_predictions(
-    batch_id: uuid.UUID,
-    limit: int = Query(200, ge=1, le=1000),
-    cursor: Optional[str] = Query(None),
-    prediction_service: PredictionService = Depends(get_prediction_service),
-) -> Any:
-    """Return prediction history for a batch, newest first (cursor-paginated)."""
-    logger.info("Endpoint GET /batches/%s/predictions", batch_id)
-    try:
-        cursor_dt = parse_cursor(cursor)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid cursor format") from exc
-    items, has_more = prediction_service.history_cursor(
-        "batch_id", batch_id, limit=limit, cursor=cursor_dt
-    )
-    next_cursor = encode_cursor(items[-1].created_at, items[-1].id) if has_more and items else None
-    return CursorPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
 
 # ---------------------------------------------------------------------------

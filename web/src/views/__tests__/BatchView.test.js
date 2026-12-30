@@ -525,7 +525,7 @@ describe('BatchView', () => {
       const current = new Batch({ id: 'batch-1', name: 'Current', status: 'fermenting' })
       const saved = new Batch({ id: 'batch-1', name: 'Current', status: 'fermenting' })
       piniaMocks.batchStore.getBatch.mockResolvedValue({
-        status: 'packaged', packageDate: '2026-01-01', ogMeasured: 1.05, fgMeasured: 1.01
+        status: 'packaged', packageDate: '2026-01-01'
       })
       const wrapper = mountWrapper()
       await flushPromises()
@@ -537,12 +537,42 @@ describe('BatchView', () => {
       expect(current.status).toBe('packaged')
       expect(saved.status).toBe('packaged')
       expect(saved.packageDate).toBe('2026-01-01')
-      expect(saved.ogMeasured).toBe(1.05)
-      expect(saved.fgMeasured).toBe(1.01)
+    })
+
+    it('shows the measured ABV the server set on packaging, keeps unsaved edits and does not mark the form changed', async () => {
+      const server = { id: 'batch-1', name: 'Current', status: 'fermenting' }
+      const current = Batch.fromJson(server)
+      const saved = Batch.fromJson(server)
+      piniaMocks.batchStore.getBatch.mockResolvedValue(
+        Batch.fromJson({
+          ...server, status: 'packaged', packageDate: '2026-01-01', abv: 5, abvMeasured: 5.4
+        })
+      )
+      const wrapper = mountWrapper()
+      await flushPromises()
+      wrapper.vm.batch = current
+      wrapper.vm.batchSaved = saved
+      await flushPromises()
+      // The stubbed inputs show the help text as an attribute.
+      expect(wrapper.html()).toContain('Measured: \u2014')
+
+      await wrapper.vm.reloadBatchStatus()
+      await flushPromises()
+
+      expect(current.abvMeasured).toBe(5.4)
+      expect(saved.abvMeasured).toBe(5.4)
+      expect(wrapper.html()).toContain('Measured: 5.4%')
+      expect(wrapper.vm.batchChanged()).toBe(false)
+      expect(current.toJson().abvMeasured).toBeUndefined()
+
+      current.name = 'Edited'
+      await wrapper.vm.reloadBatchStatus()
+      expect(current.name).toBe('Edited')
+      expect(wrapper.vm.batchChanged()).toBe(true)
     })
 
     it.each([
-      ['archiveBatch', 'archiveBatch', 'archived', 'Batch archived', 'Failed to archive batch'],
+      ['archiveBatch', 'archiveBatch', 'archived', 'Batch archived, devices freed', 'Failed to archive batch'],
       ['unarchiveBatch', 'unarchiveBatch', 'fermenting', 'Batch un-archived', 'Failed to un-archive batch']
     ])('%s updates saved state on success and reports failure', async (_label, method, status, success, failure) => {
       const batch = new Batch({ id: 'batch-1', name: 'Current', status: 'fermenting' })
@@ -943,7 +973,8 @@ describe('BatchView', () => {
         og: 1.05,
         fg: 1.01,
         fermentationSteps: '[]',
-        dryHops: [{ name: 'Citra', amount: 25, triggerHoursBefore: 12 }]
+        // The Brewfather route names the trigger in snake case, unlike the dry-hop API.
+        dryHops: [{ name: 'Citra', amount: 25, trigger_hours_before: 12 }]
       }
       const wrapper = mountWrapper()
       await flushPromises()

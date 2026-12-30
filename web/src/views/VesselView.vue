@@ -465,7 +465,7 @@ const selectedChamberDevice = computed(() =>
   deviceStore.devices.find((device) => device.id === selectedChamberDeviceId.value) ?? null
 )
 
-function loadDeviceAssignments(vesselId) {
+function loadDeviceAssignments(vesselId: string) {
   const pressureDev = deviceStore.devices.find(
     (d) => d.vesselId === vesselId && d.deviceType === 'pressuremon'
   )
@@ -480,7 +480,7 @@ function loadDeviceAssignments(vesselId) {
 
 // Every device that stops serving a vessel because of the pending selection: the previous
 // holder of a role on this vessel, and the earlier vessel of a device that is moved here.
-function pendingReleases(vesselId) {
+function pendingReleases(vesselId: string | null) {
   const releases: string[] = []
   const roles = [
     { newId: selectedPressureDeviceId.value, oldId: savedPressureDeviceId.value },
@@ -499,11 +499,11 @@ function pendingReleases(vesselId) {
   return releases
 }
 
-function confirmReleases(vesselId) {
+function confirmReleases(vesselId: string | null) {
   return pendingReleases(vesselId).every((message) => window.confirm(message + ' Continue?'))
 }
 
-async function syncDeviceAssignments(vesselId) {
+async function syncDeviceAssignments(vesselId: string) {
   const roles = [
     { newId: selectedPressureDeviceId.value, oldId: savedPressureDeviceId.value },
     { newId: selectedChamberDeviceId.value, oldId: savedChamberDeviceId.value }
@@ -703,7 +703,7 @@ const save = async () => {
   }
 }
 
-function onEmptied(result) {
+function onEmptied(result: StoredVessel) {
   vessel.value = result
   vesselSaved.value = StorageVessel.fromJson(result.toJson())
   global.messageSuccess = 'Vessel emptied'

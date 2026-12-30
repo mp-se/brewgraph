@@ -111,3 +111,43 @@ def test_scheduler_setup_enabled_adds_all_jobs():
         "task_chamber_step_reminder",
         "task_tap_line_reminder",
     }
+
+
+def _registered_jobs() -> dict:
+    """Run scheduler_setup against a mock scheduler; map job id to add_job call."""
+    with patch("oss.jobs.scheduler.get_settings") as mock_cfg, \
+         patch("oss.jobs.scheduler.scheduler") as mock_sched:
+        mock_cfg.return_value = MagicMock(scheduler_enabled=True)
+        scheduler_setup(MagicMock())
+    return {call.kwargs["id"]: call for call in mock_sched.add_job.call_args_list}
+
+
+def test_no_interval_job_has_a_period_of_a_day_or_more():
+    """An interval restarts its count on every process start, so a job that
+    must run daily is a cron job, never a 24 h (or longer) interval."""
+    units = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400}
+    for job_id, call in _registered_jobs().items():
+        if call.args[1] != "interval":
+            continue
+        period = sum(
+            call.kwargs[unit] * seconds
+            for unit, seconds in units.items() if unit in call.kwargs
+        )
+        assert 0 < period < 86400, job_id
+
+
+@pytest.mark.parametrize("job_id, hour, minute", [
+    ("task_soft_delete_purge", 18, 0),
+    ("task_tap_line_reminder", 18, 15),
+])
+def test_daily_jobs_are_cron_at_a_fixed_evening_time(job_id, hour, minute):
+    """Daily jobs fire at a clock time with a 12 h lock, a one-hour misfire
+    grace and coalescing, so a late start still counts and never doubles."""
+    call = _registered_jobs()[job_id]
+    assert call.args[1] == "cron"
+    assert (call.kwargs["hour"], call.kwargs["minute"]) == (hour, minute)
+    assert call.kwargs["args"][1] == 12 * 3600
+    assert call.kwargs["misfire_grace_time"] == 3600
+    assert call.kwargs["coalesce"] is True
+    assert call.kwargs["max_instances"] == 1
+    assert call.kwargs["replace_existing"] is True

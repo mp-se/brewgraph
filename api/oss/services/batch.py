@@ -30,6 +30,8 @@ StorageVessel = resolve_model("StorageVessel")
 
 logger = logging.getLogger(__name__)
 
+_NOMINATED_DEVICE_COLUMNS = ("gravity_device_id", "pressure_device_id", "temp_device_id")
+
 
 def _as_uuid(value: Union[str, _uuid.UUID]) -> _uuid.UUID:
     """Coerce a string or UUID to a uuid.UUID object for SQLAlchemy Uuid columns."""
@@ -49,6 +51,8 @@ class BatchService(BaseService[Batch, BatchCreate, BatchUpdate]):
 
     def __init__(self, db_session: Session):
         super().__init__(Batch, db_session)
+        # Ids of the devices released by the last archive transition, for the caller to announce.
+        self.freed_device_ids: list = []
 
     def _apply_status_transition(
         self, db_obj: Batch, obj: BatchUpdate, data: dict
@@ -72,6 +76,10 @@ class BatchService(BaseService[Batch, BatchCreate, BatchUpdate]):
           control in the same transaction if it was active — an archived batch is
           not under active control by definition, and this is what stops the
           chamber-reminder job from continuing to nag about it.
+        - Archiving also frees the batch's devices in the same transaction: every device
+          linked to it (soft-deleted ones too) loses ``batch_id`` and ``batch_role``, and the
+          batch's nominated gravity/pressure/temp devices are cleared, also when the same
+          request sets them. Readings are kept. The freed ids are left in ``freed_device_ids``.
         - Un-archiving (``archived`` → anything else) ignores the client's literal
           status value and derives the real one: ``packaged`` if a `StorageVessel`
           is currently connected to the batch, otherwise ``fermenting`` — live
@@ -79,6 +87,7 @@ class BatchService(BaseService[Batch, BatchCreate, BatchUpdate]):
 
         Returns the (possibly replaced) ``obj`` for the caller to continue with.
         """
+        self.freed_device_ids = []
         current_status = db_obj.status
         requested_status = data.get("status")
         resulting_status = requested_status if requested_status is not None else current_status
@@ -111,6 +120,12 @@ class BatchService(BaseService[Batch, BatchCreate, BatchUpdate]):
         ):
             db_obj.chamber_control_active = False
 
+        if requested_status == BatchStatus.ARCHIVED.value and current_status in (
+            BatchStatus.FERMENTING.value,
+            BatchStatus.PACKAGED.value,
+        ):
+            obj = self._free_devices(db_obj, obj)
+
         if (
             current_status == BatchStatus.ARCHIVED.value
             and requested_status is not None
@@ -128,6 +143,23 @@ class BatchService(BaseService[Batch, BatchCreate, BatchUpdate]):
             obj = obj.model_copy(update={"status": actual_status})
 
         return obj
+
+    def _free_devices(self, db_obj: Batch, obj: BatchUpdate) -> BatchUpdate:
+        """Release every device linked to the batch and clear its nominated devices.
+
+        Works on the loaded objects, so each device's ``updated_at`` moves like any other
+        edit. The cleared nominations are also put on ``obj`` so a value sent in the same
+        request cannot reinstate them. Nothing is committed here.
+        """
+        devices = self.db_session.scalars(select(Device).where(Device.batch_id == db_obj.id)).all()
+        for device in devices:
+            device.batch_id = None
+            device.batch_role = None
+        self.freed_device_ids = [device.id for device in devices]
+        cleared = {name: None for name in _NOMINATED_DEVICE_COLUMNS}
+        for name in cleared:
+            setattr(db_obj, name, None)
+        return obj.model_copy(update=cleared)
 
     def update(self, item_id: Any, obj: BatchUpdate) -> Optional[Batch]:
         """Update a batch, snapshotting measured gravity when status becomes PACKAGED.

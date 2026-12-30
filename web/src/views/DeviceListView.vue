@@ -303,7 +303,7 @@ const paginatedDeviceList = computed(() => {
   return deviceList.value.slice(start, start + ITEMS_PER_PAGE)
 })
 
-function goToPage(page) {
+function goToPage(page: number) {
   const clamped = Math.max(1, Math.min(page, totalPages.value))
   currentPage.value = clamped
 }
@@ -381,7 +381,7 @@ if (currentPage.value > totalPages.value) {
 }
 
 // The switch saves at once. A failed save puts the switch back and says which device it was.
-async function toggleDeviceLogging(id) {
+async function toggleDeviceLogging(id: string) {
   logDebug('DeviceListView.toggleDeviceLogging()', id)
 
   const d = deviceList.value?.find((device) => device.id == id)
@@ -404,7 +404,7 @@ watch(deviceListFilterDeviceType, async (selected) => {
   applySortList(deviceList.value ?? [])
 })
 
-const confirmDeleteCallback = async (result) => {
+const confirmDeleteCallback = async (result: boolean) => {
   logDebug('DeviceListView.confirmDeleteCallback()', result)
 
   if (result) {
@@ -420,7 +420,7 @@ const confirmDeleteCallback = async (result) => {
   }
 }
 
-const deleteDevice = (id, name) => {
+const deleteDevice = (id: string, name: string) => {
   logDebug('DeviceListView.deleteDevice()', id, name)
 
   confirmDeleteMessage.value = "Do you really want to delete device '" + name + "'"
@@ -428,7 +428,7 @@ const deleteDevice = (id, name) => {
   document.getElementById('deleteDevice')?.click()
 }
 
-function openUrl(url) {
+function openUrl(url: string) {
   logDebug('DeviceListView.openUrl()', url)
   window.open(url, '_blank')
 }
@@ -467,7 +467,7 @@ async function search() {
   }
 }
 
-const confirmSearchCallback = (result, value) => {
+const confirmSearchCallback = (result: boolean, value: string) => {
   logDebug('DeviceListView.confirmSearchCallback()', result, value)
   releaseSearchBusy?.()
   releaseSearchBusy = null
@@ -485,7 +485,7 @@ const confirmSearchCallback = (result, value) => {
   }
 }
 
-async function detectDeviceType(url) {
+async function detectDeviceType(url: string) {
   logDebug('DeviceListView.detectDeviceType()', url)
   const releaseBusy = global.acquireBusy()
   try {

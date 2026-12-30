@@ -213,6 +213,23 @@ import { config, global, pourStore, preferences, vesselStore } from '@/modules/p
 import { logDebug } from '@/ui'
 import type { PourRecord } from '@brewgraph/core'
 import type { StorageVessel } from '@/modules/classes'
+import type { StoredPourEvent } from '@/modules/pourStore'
+
+interface ThemeColors {
+  text: string
+  grid: string
+  line: string
+  bar: string
+}
+
+interface AxisOptions {
+  ticks: { color: string }
+  grid: { color: string }
+  border: { color: string }
+  title: { display: boolean; text: string | undefined; color: string }
+}
+
+type AxisFactory = (title?: string) => AxisOptions
 
 Chart.register(...registerables, zoomPlugin)
 
@@ -237,12 +254,12 @@ let dailyChart: Chart<'bar'> | null = null
 let loadId = 0
 
 // The API serialises UTC timestamps without an offset.
-function utcIso(createdAt) {
+function utcIso(createdAt: unknown) {
   const text = String(createdAt ?? '')
   return text.includes('T') && !/(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text + 'Z' : text
 }
 
-function toRecord(p) {
+function toRecord(p: StoredPourEvent): PourRecord {
   return {
     id: p.id,
     createdAt: utcIso(p.createdAt),
@@ -272,23 +289,23 @@ const pagedGroups = computed(() => {
   return groups.value.slice(start, start + GROUPS_PER_PAGE)
 })
 
-function goToPage(page) {
+function goToPage(page: number) {
   currentPage.value = Math.max(1, Math.min(page, totalPages.value))
 }
 
 const unit = computed(() => (config.isVolumeMetric ? 'L' : 'gal'))
 
-function toUnit(litres) {
+function toUnit(litres: number) {
   if (config.isVolumeUs) return volumeLtoUSGallon(litres)
   if (config.isVolumeUk) return volumeLtoUKGallon(litres)
   return litres
 }
 
-function formatVolume(litres) {
+function formatVolume(litres: number) {
   return `${Number(toUnit(Number(litres) || 0).toFixed(2))} ${unit.value}`
 }
 
-function dayParts(day) {
+function dayParts(day: string) {
   const [y, m, d] = day.split('-').map(Number)
   const parts = new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -296,16 +313,16 @@ function dayParts(day) {
     month: 'short',
     timeZone: 'UTC'
   }).formatToParts(new Date(Date.UTC(y, m - 1, d)))
-  const part = (type) => parts.find((p) => p.type === type)?.value ?? ''
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? ''
   return { weekday: part('weekday'), day: part('day'), month: part('month') }
 }
 
-function dayLabel(day) {
+function dayLabel(day: string) {
   const { weekday, day: d, month } = dayParts(day)
   return `${weekday} ${d} ${month}`
 }
 
-function shortDay(day) {
+function shortDay(day: string) {
   const { day: d, month } = dayParts(day)
   return `${d} ${month}`
 }
@@ -325,7 +342,7 @@ const dateTimeFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone
 })
 
-function formatTime(createdAt) {
+function formatTime(createdAt: string) {
   return timeFormat.format(new Date(createdAt))
 }
 
@@ -339,7 +356,7 @@ const summaryText = computed(() => {
 })
 
 // Every calendar day from the first to the last, so a day without pours is a gap.
-function daysBetween(first, last) {
+function daysBetween(first: string, last: string) {
   const days: string[] = []
   const end = Date.parse(last + 'T00:00:00Z')
   for (let t = Date.parse(first + 'T00:00:00Z'); t <= end; t += 86400000) {
@@ -348,9 +365,9 @@ function daysBetween(first, last) {
   return days
 }
 
-function themeColors() {
+function themeColors(): ThemeColors {
   const style = getComputedStyle(document.body)
-  const token = (name, fallback) => style.getPropertyValue(name).trim() || fallback
+  const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
   return {
     text: token('--text-secondary', '#6c757d'),
     grid: token('--border', '#dee2e6'),
@@ -371,7 +388,7 @@ function drawChart() {
   if (status.value !== 'ready' || !hasChartData.value || !levelCanvas.value || !dailyCanvas.value) return
 
   const colors = themeColors()
-  const axis = (title) => ({
+  const axis: AxisFactory = (title) => ({
     ticks: { color: colors.text },
     grid: { color: colors.grid },
     border: { color: colors.grid },
@@ -381,7 +398,7 @@ function drawChart() {
   drawDaily(colors, axis, dailyCanvas.value)
 }
 
-function drawLevel(colors, axis, canvas: HTMLCanvasElement) {
+function drawLevel(colors: ThemeColors, axis: AxisFactory, canvas: HTMLCanvasElement) {
   const points = series.value
   const range = levelAxisRange(points, Number(vessel.value?.totalVolume) || 0)
 
@@ -433,7 +450,7 @@ function drawLevel(colors, axis, canvas: HTMLCanvasElement) {
   })
 }
 
-function drawDaily(colors, axis, canvas: HTMLCanvasElement) {
+function drawDaily(colors: ThemeColors, axis: AxisFactory, canvas: HTMLCanvasElement) {
   const days = daysBetween(totals.value[0].day, totals.value[totals.value.length - 1].day)
   const byDay = new Map(totals.value.map((t) => [t.day, t]))
   dailyChart = new Chart(canvas, {
@@ -503,7 +520,7 @@ watch(
 onBeforeUnmount(destroyChart)
 
 // A chip also resets the zoom: a new range redraws the charts, the same range restores it.
-function selectRange(hours) {
+function selectRange(hours: number | null) {
   rangeHours.value = hours
   levelChart?.resetZoom?.()
 }
@@ -536,7 +553,7 @@ onMounted(async () => {
   await load()
 })
 
-async function toggleExcluded(pour) {
+async function toggleExcluded(pour: PourRecord) {
   logDebug('VesselPourListView.toggleExcluded()', pour.id)
   // Toggle locally for immediate feedback; no update endpoint yet
   pour.excluded = !pour.excluded

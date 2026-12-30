@@ -97,15 +97,17 @@ class GravityService(BaseService[GravityReading, GravityReadingCreate, GravityRe
         cursor: Optional[Cursor] = None,
         include_excluded: bool = False,
         retention_cutoff: Optional[datetime] = None,
+        ascending: bool = True,
     ) -> Tuple[List[GravityReading], bool]:
-        """Return up to limit readings after cursor ((created_at, id) ASC), plus has_more flag."""
+        """Return up to limit readings past cursor ((created_at, id), oldest first unless
+        `ascending` is False), plus has_more flag."""
         query = select(self.model).where(self.model.batch_id == batch_id)
         if not include_excluded:
             query = query.where(~self.model.excluded)
-        query = apply_cursor_filter(query, self.model, cursor)
+        query = apply_cursor_filter(query, self.model, cursor, ascending)
         if retention_cutoff is not None:
             query = query.where(self.model.created_at >= retention_cutoff)
-        query = query.order_by(*cursor_order_by(self.model)).limit(limit + 1)
+        query = query.order_by(*cursor_order_by(self.model, ascending)).limit(limit + 1)
         rows: List[GravityReading] = bounded_chart_rows(self.db_session, query)
         has_more = len(rows) > limit
         return rows[:limit], has_more

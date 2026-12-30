@@ -31,8 +31,7 @@ def _list_routes(ids):
     b, v = ids["batch"], ids["vessel"]
     return [f"/batches/{b}/gravity", f"/batches/{b}/pressure", f"/batches/{b}/temp",
             f"/batches/{b}/notes", f"/vessels/{v}/pours", f"/vessels/{v}/temp",
-            f"/vessels/{v}/pressure", "/system/logs", "/system/ingestion",
-            f"/taps/{ids['tap']}/predictions"]
+            f"/vessels/{v}/pressure", "/system/logs", "/system/ingestion"]
 
 
 def test_list_routes_exist(app_client, ids):  # noqa: F811

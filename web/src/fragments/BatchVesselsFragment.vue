@@ -179,6 +179,7 @@ import { ref, computed, onMounted } from 'vue'
 import { global, vesselStore } from '@/modules/pinia'
 import { StorageVessel, VESSEL_TYPE_BOTTLE, VESSEL_TYPE_KEG } from '@/modules/classes'
 import type { PiniaModel } from '@/modules/piniaModel'
+import type { StoredVessel } from '@/modules/vesselStore'
 import { stepFor } from '@/modules/useUnitConversion'
 
 const props = defineProps<{ batchId: string; readOnly?: boolean }>()
@@ -199,7 +200,7 @@ const batchBottles = computed(() =>
   vesselStore.vesselList.filter((v) => v.batchId === props.batchId && v.vesselType === VESSEL_TYPE_BOTTLE)
 )
 
-function vesselAmount(v) {
+function vesselAmount(v: StoredVessel) {
   if (v.vesselType === VESSEL_TYPE_BOTTLE) {
     return v.bottlesRemaining != null ? `${v.bottlesRemaining} / ${v.bottleCount} bottles` : '—'
   }

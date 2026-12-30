@@ -10,14 +10,14 @@
 """Ingestion service — processes raw device payloads into the database."""
 from ._chamber import _ChamberIngestionMixin
 from ._core import _IngestionCoreMixin
-from ._gravity import _GravityIngestionMixin
+from ._gravity import GravityHistory, GravityHistoryResult, _GravityIngestionMixin
 from ._pour import _PourIngestionMixin, kegmon_temperature
 from ._pressure import _PressureIngestionMixin
 from ._utils import NoActiveVesselError, UnstorableValueError, _safe_float
 
 __all__ = [
-    "IngestionService", "NoActiveVesselError", "UnstorableValueError", "kegmon_temperature",
-    "_safe_float",
+    "GravityHistory", "GravityHistoryResult", "IngestionService", "NoActiveVesselError",
+    "UnstorableValueError", "kegmon_temperature", "_safe_float",
 ]
 
 

@@ -239,8 +239,11 @@ class FermentationCompletionPredictor:
                 is_lager=is_lager,
             )
 
-            prediction = self.model.predict(X_scaled)[0]
-            return max(0.0, float(prediction))
+            prediction = float(self.model.predict(X_scaled)[0])
+            # A model trained on log1p(hours) predicts in log space.
+            if (self.metadata or {}).get('log_transformation', False):
+                prediction = float(np.expm1(prediction))
+            return max(0.0, prediction)
 
         except (ValueError, RuntimeError) as e:
             print(f"⚠️ Prediction error: {e}")

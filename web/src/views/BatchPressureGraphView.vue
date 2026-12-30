@@ -206,7 +206,13 @@ const pressureData = ref<ChartPoint[]>([])
 const batteryData = ref<ChartPoint[]>([])
 const temperatureData = ref<ChartPoint[]>([])
 
-const graphOptions = ref({
+interface GraphOptions {
+  pressure: boolean
+  temperature: boolean
+  battery: boolean
+}
+
+const graphOptions = ref<GraphOptions>({
   pressure: true,
   temperature: true,
   battery: false
@@ -305,7 +311,7 @@ onMounted(async () => {
   }
 })
 
-function mapPressureData(pList) {
+function mapPressureData(pList: StoredPressure[]) {
   const result: ChartPoint[] = []
 
   pList.forEach((p) => {
@@ -327,7 +333,7 @@ function mapPressureData(pList) {
   return result
 }
 
-function mapBatteryData(pList) {
+function mapBatteryData(pList: StoredPressure[]) {
   const result: ChartPoint[] = []
 
   pList.forEach((p) => {
@@ -342,7 +348,7 @@ function mapBatteryData(pList) {
   return result
 }
 
-function mapTemperatureData(pList) {
+function mapTemperatureData(pList: StoredPressure[]) {
   const result: ChartPoint[] = []
 
   pList.forEach((p) => {
@@ -381,7 +387,7 @@ function updateDataSet() {
   configureChart(graphOptions.value)
 }
 
-function configureChart(config) {
+function configureChart(config: GraphOptions) {
   if (!chart) return
   const scales = chart.config.options?.scales
   if (!scales) return

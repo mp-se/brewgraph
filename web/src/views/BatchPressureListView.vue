@@ -223,6 +223,7 @@ import {
   sortList,
   applySortList
 } from '@/modules/ui'
+import type { SortType } from '@/modules/ui'
 
 const pressureList = ref<StoredPressure[] | null>(null)
 const pressureStats = ref<PressureStats | null>(null)
@@ -236,8 +237,8 @@ const {
   resetPage
 } = usePagination(pressureList, 100)
 
-function doSort(list, field, type) {
-  sortList(list, field, type)
+function doSort(list: object[] | null, field: string, type: SortType) {
+  sortList(list ?? [], field, type)
   resetPage()
 }
 
@@ -246,7 +247,7 @@ const infoLastDay = ref<string | null>(null)
 
 const batchName = ref('')
 
-async function updatePressure(id) {
+async function updatePressure(id: number) {
   logDebug('BatchPressureListView.updatePressure()', id)
 
   for (const p of pressureList.value ?? []) {

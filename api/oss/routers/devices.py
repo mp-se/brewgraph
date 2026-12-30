@@ -36,13 +36,10 @@ from core.schemas.errors import NOT_FOUND_RESPONSES, ErrorResponse
 from core.utils import resolve_and_pin_private_url
 from oss.extensions.auth import oss_auth_provider as api_key_auth
 from oss.extensions.tenant import DEFAULT_TENANT_ID
-from oss.schemas._page import CursorPage, Page, encode_cursor, parse_cursor
+from oss.schemas._page import Page
 from oss.schemas.platform import MdnsDevice
-from oss.schemas.prediction import PredictionResponse
 from oss.schemas.registry import get as _s
-from oss.services import (DeviceService, get_device_service,
-                          get_prediction_service)
-from oss.services.prediction import PredictionService
+from oss.services import DeviceService, get_device_service
 
 DeviceCreate   = _s("DeviceCreate")
 DeviceUpdate   = _s("DeviceUpdate")
@@ -468,31 +465,6 @@ async def _send_proxy_request(
     finally:
         await response.aclose()
 
-
-@router.get(
-    "/{device_id}/predictions",
-    response_model=CursorPage[PredictionResponse],
-    tags=["predictions"],
-    dependencies=[Depends(api_key_auth)],
-    responses=NOT_FOUND_RESPONSES,
-)
-async def get_device_predictions(
-    device_id: uuid.UUID,
-    limit: int = Query(200, ge=1, le=1000),
-    cursor: Optional[str] = Query(None),
-    prediction_service: PredictionService = Depends(get_prediction_service),
-) -> Any:
-    """Return prediction history for a device, newest first (cursor-paginated)."""
-    logger.info("Endpoint GET /devices/%s/predictions", device_id)
-    try:
-        cursor_dt = parse_cursor(cursor)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid cursor format") from exc
-    items, has_more = prediction_service.history_cursor(
-        "device_id", device_id, limit=limit, cursor=cursor_dt
-    )
-    next_cursor = encode_cursor(items[-1].created_at, items[-1].id) if has_more and items else None
-    return CursorPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
 @router.post(
     "/{device_id}/restore",

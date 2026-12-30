@@ -50,11 +50,9 @@
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="Option extends Record<string, unknown>">
 import { computed, getCurrentInstance, ref } from 'vue'
 import { QItem, QItemSection, QSelect } from 'quasar'
-
-type Option = Record<string, unknown>
 
 const props = withDefaults(defineProps<{
   modelValue: Option | null

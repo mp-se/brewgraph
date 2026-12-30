@@ -297,7 +297,12 @@ onMounted(() => {
   })
 })
 
-function mapGravityData(gList, minTime, maxTime, maxDuration) {
+function mapGravityData(
+  gList: StoredGravity[] | null,
+  minTime: number | null,
+  maxTime: number | null,
+  maxDuration: number
+) {
   const result: GravityPoint[] = []
 
   if (gList == null) {
@@ -305,9 +310,10 @@ function mapGravityData(gList, minTime, maxTime, maxDuration) {
   }
 
   gList.forEach((g) => {
-    let x = g.created
+    if (g.gravity == null) return // a reading without gravity leaves a gap
+    let x: string | Date = g.created
 
-    if (timeAdjustment.value !== 'none' && minTime != null) {
+    if (timeAdjustment.value !== 'none' && minTime != null && maxTime != null) {
       const referenceDate = new Date('2000-01-01T00:00:00Z').getTime()
       let timeInMs = 0
 

@@ -529,6 +529,10 @@ export class Batch {
   set abv(v: number | null) {
     this._abv = v
   }
+  // Server-derived: set by a refresh, never sent back and not part of compare().
+  set abvMeasured(v: number | null) {
+    this._abvMeasured = v
+  }
   set ebc(v: number | null) {
     this._ebc = v
   }

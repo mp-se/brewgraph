@@ -62,7 +62,7 @@ async def task_chamber_step_reminder() -> None:
     try:
         today = chamber_today()
         batches = db.scalars(
-            select(Batch).where(Batch.chamber_control_active)
+            select(Batch).where(Batch.chamber_control_active, Batch.deleted_at.is_(None))
         ).all()
         for batch in batches:
             steps = db.scalars(

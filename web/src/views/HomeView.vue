@@ -193,6 +193,7 @@ import HomeSystemStatusCards from '@/components/HomeSystemStatusCards.vue'
 import LatestReadingsFragment from '@/fragments/LatestReadingsFragment.vue'
 import type { DeviceStatus, SchedulerTask } from '@/components/HomeSystemStatusCards.vue'
 import type { DashboardBatch } from '@/modules/dashboardStore'
+import type { StoredDevice } from '@/modules/deviceStore'
 import type { StoredPourEvent } from '@/modules/pourStore'
 
 const ticker = ref<ReturnType<typeof setInterval> | null>(null)
@@ -209,7 +210,7 @@ const fermentationControlList = ref<{ mdns: string; description: string }[]>([])
 const batchDeviceRoleOrder: Record<string, number> = { gravity: 0, pressure: 1, chamber: 2 }
 
 /** Devices assigned to a batch, ordered consistently with the editor. */
-function getBatchDevices(batchId) {
+function getBatchDevices(batchId: string) {
   return deviceStore.deviceList
     .filter((device) => device.batchId === batchId)
     .sort((a, b) =>
@@ -218,20 +219,22 @@ function getBatchDevices(batchId) {
     )
 }
 
-function deviceRoleLabel(device) {
-  return {
+function deviceRoleLabel(device: StoredDevice) {
+  const labels: Record<string, string> = {
     gravity: 'Gravity',
     pressure: 'Pressure',
     chamber: 'Chamber'
-  }[device.batchRole ?? ''] ?? 'Device'
+  }
+  return labels[device.batchRole ?? ''] ?? 'Device'
 }
 
-function deviceRoleShortLabel(device) {
-  return {
+function deviceRoleShortLabel(device: StoredDevice) {
+  const labels: Record<string, string> = {
     gravity: 'G',
     pressure: 'P',
     chamber: 'C'
-  }[device.batchRole ?? ''] ?? 'D'
+  }
+  return labels[device.batchRole ?? ''] ?? 'D'
 }
 
 const latestGravityReadings = computed(() =>
@@ -339,7 +342,7 @@ const vesselCount = computed(() => {
   return vesselStore.vesselList.length
 })
 
-function getBatchAge(batch) {
+function getBatchAge(batch: DashboardBatch | null | undefined) {
   logDebug('HomeView.getBatchAge()')
 
   const firstReadingAt = Date.parse(batch?.firstReadingAt ?? '')
@@ -353,7 +356,7 @@ function getBatchAge(batch) {
   return `${days}d ${hours}h ${minutes}m`
 }
 
-function getPrediction(batch) {
+function getPrediction(batch: DashboardBatch | null | undefined) {
   logDebug('HomeView.getPrediction()', batch)
 
   if (!batch) return null
@@ -375,7 +378,7 @@ function getPrediction(batch) {
   return remainingHours.toFixed(1) + ' h'
 }
 
-function getGravityOG(batch) {
+function getGravityOG(batch: DashboardBatch) {
   logDebug('HomeView.getGravityOG()')
 
   if (batch.og != null) {
@@ -386,7 +389,7 @@ function getGravityOG(batch) {
   return 0.0
 }
 
-function getLastGravity(batch) {
+function getLastGravity(batch: DashboardBatch) {
   logDebug('HomeView.getLastGravity()')
 
   if (batch.currentGravity != null) {
@@ -397,7 +400,7 @@ function getLastGravity(batch) {
   return 'N/A'
 }
 
-function getLastTemperature(batch) {
+function getLastTemperature(batch: DashboardBatch) {
   logDebug('HomeView.getLastTemperature()')
 
   if (batch.currentTemp != null) {
@@ -407,7 +410,7 @@ function getLastTemperature(batch) {
   return 'N/A'
 }
 
-function getLastPressure(batch) {
+function getLastPressure(batch: DashboardBatch) {
   logDebug('HomeView.getLastPressure()')
 
   if (batch.currentPressure != null) {

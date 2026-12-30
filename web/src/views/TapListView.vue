@@ -168,6 +168,8 @@ import { config, global, tapStore, vesselStore } from '@/modules/pinia'
 import { logDebug } from '@/ui'
 import { beerLabel } from '@/core/vessels/resolvedBeer'
 import { useSortableList } from '@/modules/useSortableList'
+import type { StoredTap } from '@/modules/tapStore'
+import type { StoredVessel } from '@/modules/vesselStore'
 import AppPageHeader from '@/components/AppPageHeader.vue'
 import AppRowAction from '@/components/AppRowAction.vue'
 import AppRowActions from '@/components/AppRowActions.vue'
@@ -195,7 +197,7 @@ const paginatedTapList = computed(() => {
   return list.slice(start, start + ITEMS_PER_PAGE)
 })
 
-function goToPage(page) {
+function goToPage(page: number) {
   const clamped = Math.max(1, Math.min(page, totalPages.value))
   currentPage.value = clamped
 }
@@ -209,11 +211,11 @@ watch(
   { immediate: true }
 )
 
-function getTappedVessel(tapId) {
+function getTappedVessel(tapId: string) {
   return vesselStore.vesselList.find((v) => v.tapId === tapId) ?? null
 }
 
-function cleaningDue(tap) {
+function cleaningDue(tap: StoredTap) {
   const lastCleaned = tap.lastCleanedAt || tap.createdAt
   if (!lastCleaned) return false
   const days = (Date.now() - new Date(lastCleaned).getTime()) / 86_400_000
@@ -221,11 +223,11 @@ function cleaningDue(tap) {
 }
 
 // A tap without a vessel shows a dash; a vessel shows its resolved beer, or "No batch".
-function getBeerName(vessel) {
+function getBeerName(vessel: StoredVessel | null) {
   return vessel ? beerLabel(vessel.resolvedBeer) : '—'
 }
 
-function tapVolumeProgress(vessel) {
+function tapVolumeProgress(vessel: StoredVessel | null) {
   if (!vessel || vessel.volumeRemaining == null || !vessel.totalVolume) return 0
   return Math.max(
     0,
@@ -233,21 +235,21 @@ function tapVolumeProgress(vessel) {
   )
 }
 
-function getTapIdForRoute(id) {
+function getTapIdForRoute(id: unknown) {
   if (id == null) return null
   const tapId = String(id).trim()
   if (!tapId || tapId === 'undefined' || tapId === 'null') return null
   return tapId
 }
 
-function deleteTap(id, name) {
+function deleteTap(id: string, name: string) {
   logDebug('TapListView.deleteTap()', id)
   confirmDeleteId.value = id
   confirmDeleteMessage.value = `Do you want to delete tap "${name}"?`
   document.getElementById('deleteTap')?.click()
 }
 
-const confirmDeleteCallback = async (result) => {
+const confirmDeleteCallback = async (result: boolean) => {
   logDebug('TapListView.confirmDeleteCallback()', result)
   if (result) {
     global.clearMessages()

@@ -101,10 +101,11 @@ async def list_gravity(  # pylint: disable=too-many-arguments,too-many-positiona
     limit: int = Query(500, ge=1, le=2000),
     cursor: Optional[str] = Query(None),
     include_excluded: bool = Query(False, alias="includeExcluded"),
+    order: Literal["asc", "desc"] = Query("asc"),
     gravity_service: GravityService = Depends(get_gravity_service),
     retention_cutoff: Optional[datetime] = Depends(get_retention_cutoff),
 ) -> Any:
-    """List gravity readings for a batch (cursor-paginated, oldest-first)."""
+    """List gravity readings for a batch, cursor-paginated (`order`: asc oldest first, desc newest first)."""
     logger.info("Endpoint GET /batches/%s/gravity limit=%d cursor=%s", batch_id, limit, cursor)
     try:
         cursor_dt = parse_cursor(cursor)
@@ -113,6 +114,7 @@ async def list_gravity(  # pylint: disable=too-many-arguments,too-many-positiona
     items, has_more = gravity_service.search_by_batch_id_cursor(
         batch_id, limit=limit, cursor=cursor_dt,
         include_excluded=include_excluded, retention_cutoff=retention_cutoff,
+        ascending=order == "asc",
     )
     next_cursor = encode_cursor(items[-1].created_at, items[-1].id) if has_more and items else None
     return CursorPage(items=items, next_cursor=next_cursor, has_more=has_more)

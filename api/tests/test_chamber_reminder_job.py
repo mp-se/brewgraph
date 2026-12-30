@@ -141,3 +141,19 @@ async def test_skips_step_outside_date_range(app_client):
         await task_chamber_step_reminder()
 
     mock_log.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deleted, expected_calls", [(False, 1), (True, 0)])
+async def test_deleted_batch_gets_no_reminder(app_client, deleted, expected_calls):
+    """A batch under chamber control is reminded about only while it is not soft-deleted."""
+    truncate_database()
+    batch_id = _create_batch(app_client)
+    _create_step_no_device(app_client, batch_id)
+    if deleted:
+        assert app_client.delete(f"/batches/{batch_id}", headers=headers).status_code < 300
+
+    with patch("oss.jobs.chamber_reminder.system_log_scheduler") as mock_log:
+        await task_chamber_step_reminder()
+
+    assert mock_log.call_count == expected_calls

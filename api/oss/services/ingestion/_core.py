@@ -116,6 +116,23 @@ class _IngestionCoreMixin:  # pylint: disable=too-many-instance-attributes
             return devices[0]
         return None
 
+    def live_batch(self, device: Device) -> Optional[Batch]:
+        """The device's assigned batch when it still accepts readings, else None.
+
+        A batch that is archived, soft-deleted or closed to ingest is not live.
+        """
+        if device.batch_id is None:
+            return None
+        batch = self._batch_svc.get(device.batch_id)
+        if (
+            batch
+            and batch.accept_ingest
+            and batch.deleted_at is None
+            and batch.status != BatchStatus.ARCHIVED.value
+        ):
+            return batch
+        return None
+
     def find_or_create_batch(self, device: Device, device_type: str) -> Batch:
         """Find fermenting batch for device, auto-creating if none exists.
 
@@ -127,15 +144,9 @@ class _IngestionCoreMixin:  # pylint: disable=too-many-instance-attributes
         treated as if it were unset and falls through to auto-creating a fresh one
         below, exactly like a device with no `batch_id` at all.
         """
-        if device.batch_id is not None:
-            batch = self._batch_svc.get(device.batch_id)
-            if (
-                batch
-                and batch.accept_ingest
-                and batch.deleted_at is None
-                and batch.status != BatchStatus.ARCHIVED.value
-            ):
-                return batch
+        batch = self.live_batch(device)
+        if batch is not None:
+            return batch
 
         logger.info("Auto-creating batch for device id=%s", device.id)
         is_pressure = device_type == "pressuremon"

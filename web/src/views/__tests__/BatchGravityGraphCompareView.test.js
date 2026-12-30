@@ -228,4 +228,21 @@ describe('BatchGravityGraphCompareView', () => {
       .toBe(1.05)
     mockStores.config.precision.gravity = 4
   })
+
+  it('leaves a gap for a reading without gravity', async () => {
+    const wrapper = await mountWrapper()
+
+    const points = wrapper.vm.mapGravityData(
+      [
+        { gravity: 1.05, created: '2023-01-01T10:00:00Z' },
+        { gravity: null, created: '2023-01-01T11:00:00Z' },
+        { gravity: 1.04, created: '2023-01-01T12:00:00Z' }
+      ],
+      null,
+      null,
+      0
+    )
+
+    expect(points.map((p) => p.x)).toEqual(['2023-01-01T10:00:00Z', '2023-01-01T12:00:00Z'])
+  })
 })

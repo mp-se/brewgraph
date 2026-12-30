@@ -315,7 +315,6 @@ def test_delete_prediction_hides_it_everywhere(app_client):
     assert r.status_code == 204
 
     assert app_client.get(f"/predictions?batchId={batch_id}", headers=headers).json() == []
-    assert app_client.get(f"/batches/{batch_id}/predictions", headers=headers).json()["items"] == []
 
     dashboard = app_client.get("/dashboard", headers=headers).json()
     for entry in dashboard.get("batches", []):
@@ -364,44 +363,6 @@ def test_no_patch_endpoint_for_predictions(app_client):
     assert r.status_code in (404, 405)
 
 
-def test_prediction_sub_resource_per_entity(app_client):
-    """Devices, taps and vessels each expose their own prediction history."""
-    truncate_database()
-    session = create_session()
-
-    device = app_client.post(
-        "/devices", json={"name": "Pill", "deviceType": "gravitymon"}, headers=headers
-    ).json()
-    tap = app_client.post("/taps", json={"name": "Tap 1"}, headers=headers).json()
-
-    _seed(session, device_id=uuid.UUID(device["id"]),
-          prediction_type=PredictionType.BATTERY_LOW,
-          outcome=PredictionOutcome.BATTERY_LOW)
-    _seed(session, tap_id=uuid.UUID(tap["id"]))
-
-    device_history = app_client.get(f"/devices/{device['id']}/predictions", headers=headers)
-    assert device_history.status_code == 200
-    assert len(device_history.json()["items"]) == 1
-
-    tap_history = app_client.get(f"/taps/{tap['id']}/predictions", headers=headers)
-    assert tap_history.status_code == 200
-    assert len(tap_history.json()["items"]) == 1
-
-
-def test_tap_predictions_do_not_leak_across_taps(app_client):
-    """A tap-scoped prediction belongs to its own tap, not to whatever keg is on it."""
-    truncate_database()
-    session = create_session()
-    tap_a = app_client.post("/taps", json={"name": "A"}, headers=headers).json()
-    tap_b = app_client.post("/taps", json={"name": "B"}, headers=headers).json()
-    _seed(session, tap_id=uuid.UUID(tap_a["id"]))
-
-    on_a = app_client.get(f"/taps/{tap_a['id']}/predictions", headers=headers).json()
-    on_b = app_client.get(f"/taps/{tap_b['id']}/predictions", headers=headers).json()
-    assert len(on_a["items"]) == 1
-    assert on_b["items"] == []
-
-
 def test_details_defaults_to_an_empty_object(app_client):
     """`details` is always present, so consumers never branch on absent-vs-empty."""
     truncate_database()
@@ -441,97 +402,3 @@ def test_restore_a_live_prediction_is_404(app_client):
     prediction = _seed(session)
     r = app_client.post(f"/predictions/{prediction.id}/restore", headers=headers)
     assert r.status_code == 404
-
-
-def test_prediction_history_is_cursor_paginated(app_client):
-    """Per-entity prediction history pages, newest first."""
-    truncate_database()
-    session = create_session()
-    batch_id = uuid.UUID(
-        app_client.post("/batches", json=BATCH_DATA, headers=headers).json()["id"]
-    )
-    for _ in range(3):
-        _seed(session, batch_id=batch_id)
-
-    first = app_client.get(
-        f"/batches/{batch_id}/predictions?limit=2", headers=headers
-    ).json()
-    assert len(first["items"]) == 2
-    assert first["hasMore"] is True
-
-    second = app_client.get(
-        f"/batches/{batch_id}/predictions?limit=2&cursor={first['nextCursor']}",
-        headers=headers,
-    ).json()
-    assert len(second["items"]) == 1
-    assert second["hasMore"] is False
-
-    seen = [i["id"] for i in first["items"]] + [i["id"] for i in second["items"]]
-    assert len(set(seen)) == 3
-
-
-def test_tap_prediction_history_is_cursor_paginated(app_client):
-    """Regression: tap prediction history's next_cursor must decode on page 2.
-
-    `get_tap_predictions` used to build `next_cursor` with a bare
-    `.isoformat()` instead of `encode_cursor`, so the first page looked fine
-    but following the returned cursor into a second request always 400'd.
-    """
-    truncate_database()
-    session = create_session()
-    tap = app_client.post("/taps", json={"name": "Cursor Tap"}, headers=headers).json()
-    tap_id = uuid.UUID(tap["id"])
-    for _ in range(3):
-        _seed(session, tap_id=tap_id)
-
-    first = app_client.get(
-        f"/taps/{tap_id}/predictions?limit=2", headers=headers
-    ).json()
-    assert len(first["items"]) == 2
-    assert first["hasMore"] is True
-
-    second = app_client.get(
-        f"/taps/{tap_id}/predictions?limit=2&cursor={first['nextCursor']}",
-        headers=headers,
-    )
-    assert second.status_code == 200
-    second_body = second.json()
-    assert len(second_body["items"]) == 1
-    assert second_body["hasMore"] is False
-
-    seen = [i["id"] for i in first["items"]] + [i["id"] for i in second_body["items"]]
-    assert len(set(seen)) == 3
-
-
-def test_vessel_prediction_history_is_cursor_paginated(app_client):
-    """Regression: vessel prediction history's next_cursor must decode on page 2.
-
-    Same bare-`.isoformat()` bug as `get_tap_predictions`, in
-    `get_vessel_predictions`.
-    """
-    truncate_database()
-    session = create_session()
-    batch_id = uuid.UUID(
-        app_client.post("/batches", json=BATCH_DATA, headers=headers).json()["id"]
-    )
-    vessel_id = uuid.UUID(_create_vessel(app_client, str(batch_id)))
-    for _ in range(3):
-        _seed(session, vessel_id=vessel_id)
-
-    first = app_client.get(
-        f"/vessels/{vessel_id}/predictions?limit=2", headers=headers
-    ).json()
-    assert len(first["items"]) == 2
-    assert first["hasMore"] is True
-
-    second = app_client.get(
-        f"/vessels/{vessel_id}/predictions?limit=2&cursor={first['nextCursor']}",
-        headers=headers,
-    )
-    assert second.status_code == 200
-    second_body = second.json()
-    assert len(second_body["items"]) == 1
-    assert second_body["hasMore"] is False
-
-    seen = [i["id"] for i in first["items"]] + [i["id"] for i in second_body["items"]]
-    assert len(set(seen)) == 3

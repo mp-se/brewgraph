@@ -167,15 +167,15 @@ def test_patch_soft_deleted_vessel_returns_404(app_client):
     assert r2.status_code == 404
 
 
-def test_batch_vessels_nested_endpoint(app_client):
-    """GET /batches/{id}/vessels returns vessels for a specific batch."""
+def test_vessels_filtered_by_batch(app_client):
+    """GET /vessels?batchId= returns vessels for a specific batch."""
     test_init()
     batch_id = _create_batch(app_client)
     app_client.post("/vessels", json=_vessel_data(batch_id), headers=headers)
 
-    r = app_client.get(f"/batches/{batch_id}/vessels", headers=headers)
+    r = app_client.get(f"/vessels?batchId={batch_id}", headers=headers)
     assert r.status_code == 200
-    data = r.json()
+    data = r.json()["items"]
     assert len(data) == 1
     assert data[0]["batchId"] == batch_id
 

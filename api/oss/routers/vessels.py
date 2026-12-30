@@ -7,14 +7,11 @@
 # disclosure, a separate Commercial License is required.
 # See LICENSE for details.
 
-"""Storage vessel lifecycle: CRUD, listing, soft-delete/restore, and predictions.
+"""Storage vessel lifecycle: CRUD, listing and soft-delete/restore.
 
 Pour events live in `vessel_pours.py`; temperature and pressure readings live in
 `vessel_readings.py`, both mounted on the same `/api/vessels` prefix, mirroring how
 `batches.py` splits gravity/pressure/temp readings out into `batch_readings.py`.
-Predictions stay here since it's a single small endpoint, not a cluster of related
-operations — the same reasoning `batches.py` gives for keeping its own predictions
-endpoint alongside batch CRUD.
 
 The list endpoint's cross-entity enrichment (pour count, denormalised batch name) lives
 in `StorageVesselService.list_page_with_summary`, so this router does not import
@@ -37,11 +34,9 @@ from core.openapi_tags import VESSELS
 from core.schemas.errors import NOT_FOUND_RESPONSES, ErrorResponse
 from oss.extensions.auth import oss_auth_provider as api_key_auth
 from oss.extensions.tenant import DEFAULT_TENANT_ID
-from oss.schemas._page import CursorPage, Page, encode_cursor, parse_cursor
-from oss.schemas.prediction import PredictionResponse
+from oss.schemas._page import Page
 from oss.schemas.registry import get as _s
-from oss.services import get_prediction_service, get_vessel_service
-from oss.services.prediction import PredictionService
+from oss.services import get_vessel_service
 from oss.services.storage_vessel import StorageVesselService
 
 StorageVesselCreate       = _s("StorageVesselCreate")
@@ -188,36 +183,6 @@ async def delete_vessel(
     vessel_service.soft_delete(vessel_id)
     background_tasks.add_task(notify_clients, "vessel", "delete", vessel_id,
                                    DEFAULT_TENANT_ID, source="vessel")
-
-
-# ---------------------------------------------------------------------------
-# Predictions sub-resource
-# ---------------------------------------------------------------------------
-
-@router.get(
-    "/{vessel_id}/predictions",
-    response_model=CursorPage[PredictionResponse],
-    tags=["predictions"],
-    dependencies=[Depends(api_key_auth)],
-    responses=NOT_FOUND_RESPONSES,
-)
-async def get_vessel_predictions(
-    vessel_id: uuid.UUID,
-    limit: int = Query(200, ge=1, le=1000),
-    cursor: Optional[str] = Query(None),
-    prediction_service: PredictionService = Depends(get_prediction_service),
-) -> Any:
-    """Return prediction history for a vessel, newest first (cursor-paginated)."""
-    logger.info("Endpoint GET /vessels/%s/predictions", vessel_id)
-    try:
-        cursor_dt = parse_cursor(cursor)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid cursor format") from exc
-    items, has_more = prediction_service.history_cursor(
-        "vessel_id", vessel_id, limit=limit, cursor=cursor_dt
-    )
-    next_cursor = encode_cursor(items[-1].created_at, items[-1].id) if has_more and items else None
-    return CursorPage(items=items, next_cursor=next_cursor, has_more=has_more)
 
 
 # ---------------------------------------------------------------------------

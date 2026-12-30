@@ -153,3 +153,19 @@ async def test_skips_never_cleaned_recently_created_tap(app_client):
         await task_tap_line_reminder()
 
     mock_log.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deleted, expected_calls", [(False, 1), (True, 0)])
+async def test_deleted_tap_gets_no_reminder(app_client, deleted, expected_calls):
+    """An overdue tap is reminded about only while it is not soft-deleted."""
+    truncate_database()
+    tap_id = _create_tap(app_client)
+    _set_last_cleaned(app_client, tap_id, days_ago=50)
+    if deleted:
+        assert app_client.delete(f"/taps/{tap_id}", headers=headers).status_code < 300
+
+    with patch("oss.jobs.tap_reminder.system_log_scheduler") as mock_log:
+        await task_tap_line_reminder()
+
+    assert mock_log.call_count == expected_calls

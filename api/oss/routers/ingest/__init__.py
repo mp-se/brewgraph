@@ -17,11 +17,11 @@ thin request/response wrapper around its use case's `_process_*` function
 """
 import logging
 from contextlib import contextmanager
-from typing import Any
+from typing import Annotated, Any, Union
 
 from fastapi import BackgroundTasks, Depends, Request
 from fastapi.responses import Response
-from pydantic import ValidationError
+from pydantic import Discriminator, Tag, ValidationError
 from starlette.exceptions import HTTPException
 
 from core.cache import delete_key, set_key_if_absent
@@ -31,6 +31,7 @@ from core.utils import get_client_ip
 from oss.schemas.ingest import (
     ChamberIngestRequest,
     ChamberIngestResponse,
+    GravityHistoryIngestRequest,
     GravityIngestRequest,
     IspindelIngestRequest,
     KegmonBeerRequest,
@@ -46,7 +47,7 @@ from ._shared import (
 )
 from .chamber import _process_chamber
 from .dispatch import _detect_device_type
-from .gravity import _process_gravity
+from .gravity import _process_gravity, _process_gravity_history
 from .pour import _process_pour
 from .pressure import _process_pressure
 
@@ -130,23 +131,43 @@ _TOKEN_IN_PATH = {"parameters": [{
 _PLAIN_OK = {200: {"content": {"text/plain": {}}, "description": "Accepted; body is empty."}}
 
 
+def _gravity_body_format(body: Any) -> str:
+    """A GravityMon body with a `readings` key is the history format, any other the flat one."""
+    return "history" if isinstance(body, dict) and "readings" in body else "flat"
+
+
+GravityBody = Annotated[
+    Union[
+        Annotated[GravityIngestRequest, Tag("flat")],
+        Annotated[GravityHistoryIngestRequest, Tag("history")],
+    ],
+    Discriminator(_gravity_body_format),
+]
+
+
 @router.post("/ingest/gravitymon", status_code=200, response_class=Response,
              responses=_PLAIN_OK, openapi_extra=_TOKEN_IN_QUERY)
 @router.post("/ingest/gravitymon/{token}", status_code=200, response_class=Response,
              responses=_PLAIN_OK, openapi_extra=_TOKEN_IN_PATH)
 async def ingest_gravitymon(
     request: Request,
-    body: GravityIngestRequest,
+    body: GravityBody,
     background_tasks: BackgroundTasks,
     ingestion_svc: IngestionService = Depends(_get_ingestion_service),
     auth: AuthContext = Depends(ingest_auth),
 ) -> Response:
-    """Ingest a GravityMon payload. Token: body, `?token=`, or `/{token}` path segment."""
+    """Ingest a GravityMon payload. Token: body, `?token=`, or `/{token}` path segment.
+
+    A body with a `readings` list is the history format: each reading carries its `age` in
+    seconds and the other fields of the body apply to all of them."""
     logger.info("Endpoint POST /ingest/gravitymon")
     client_ip = get_client_ip(request)
     ctx = IngestContext(client_ip, background_tasks, ingestion_svc, auth, _throttle_budget)
     payload = with_url_token(body.model_dump(by_alias=True), request)
     payload["dropped_fields"] = body.dropped_fields
+    if isinstance(body, GravityHistoryIngestRequest):
+        payload["readings"] = body.parsed_readings
+        return await _process_gravity_history(payload, ctx, "gravitymon")
     return await _process_gravity(payload, ctx, "gravitymon")
 
 
@@ -250,6 +271,7 @@ async def ingest_temp(
                     "schema": {
                         "oneOf": [
                             {"$ref": "#/components/schemas/GravityIngestRequest"},
+                            {"$ref": "#/components/schemas/GravityHistoryIngestRequest"},
                             {"$ref": "#/components/schemas/IspindelIngestRequest"},
                             {"$ref": "#/components/schemas/PressureIngestRequest"},
                             {"$ref": "#/components/schemas/KegmonIngestRequest"},
@@ -284,17 +306,23 @@ async def ingest_dispatch(
         DeviceType.CHAMBER_CONTROLLER: ChamberIngestRequest,
     }
     schema_cls = _schema_map.get(device_type)
+    if schema_cls is GravityIngestRequest and "readings" in raw:
+        schema_cls = GravityHistoryIngestRequest
     if schema_cls is None:
         raise HTTPException(status_code=422, detail="Cannot detect device type from payload fields")
     try:
         validated = schema_cls.model_validate(raw)
         payload = validated.model_dump(by_alias=True)
         payload["dropped_fields"] = validated.dropped_fields
+        if isinstance(validated, GravityHistoryIngestRequest):
+            payload["readings"] = validated.parsed_readings
     except ValidationError as exc:
         logger.debug("Payload validation failed for device_type=%s: %s", device_type, exc)
         raise HTTPException(status_code=422, detail="Invalid payload structure") from exc
 
     ctx = IngestContext(client_ip, background_tasks, ingestion_svc, auth, _throttle_budget)
+    if schema_cls is GravityHistoryIngestRequest:
+        return await _process_gravity_history(payload, ctx, device_type.value)
     if device_type in (DeviceType.GRAVITYMON, DeviceType.ISPINDEL):
         return await _process_gravity(payload, ctx, device_type.value)
     if device_type == DeviceType.PRESSUREMON:

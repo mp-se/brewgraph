@@ -132,6 +132,16 @@ import {
   processBrewGraphRestore,
   processBrewLoggerRestore
 } from '@/modules/backup'
+import type { RestoreReport } from '@/modules/backup/brewgraphRestore'
+
+// The parts of a parsed backup file that the progress estimate counts.
+interface RestoreFileCounts {
+  meta?: { software?: string }
+  devices?: unknown[]
+  batches?: { pour?: unknown[] }[]
+  taps?: unknown[]
+  vessels?: unknown[]
+}
 
 const restoreProgress = ref(0)
 const backupProgress = ref(-1)
@@ -152,7 +162,7 @@ watch(restoreFile, (file) => {
   if (fileSelected.value && file) peekFormat(file)
 })
 
-function peekFormat(file) {
+function peekFormat(file: File) {
   const reader = new FileReader()
   reader.addEventListener('load', (e) => {
     try {
@@ -165,8 +175,9 @@ function peekFormat(file) {
   reader.readAsText(file)
 }
 
-function selectRestoreFile(event) {
-  restoreFile.value = event.target?.files?.[0] ?? null
+function selectRestoreFile(event: Event) {
+  const input = event.target
+  restoreFile.value = input instanceof HTMLInputElement ? (input.files?.[0] ?? null) : null
 }
 
 async function fetchBatchList() {
@@ -219,7 +230,7 @@ async function createBackup() {
   }
 }
 
-function buildRestoreDeps(data) {
+function buildRestoreDeps(data: RestoreFileCounts | null | undefined) {
   let totalSteps = 50
   if (data?.meta?.software === 'BrewGraph') {
     totalSteps =
@@ -260,19 +271,20 @@ function buildRestoreDeps(data) {
  * because "some items failed" gives no idea whether to retry, edit the file, or
  * accept the result.
  */
-function describeRestoreFailures(report) {
+function describeRestoreFailures(report: RestoreReport | null | undefined) {
   if (!report) return ''
   const parts: string[] = []
   // Singular and plural are both spelled out: appending "s" turns "batch" into
   // "batchs".
-  for (const [one, many, counts] of [
+  const categories: [string, string, RestoreReport['devices'] | undefined][] = [
     ['device', 'devices', report.devices],
     ['batch', 'batches', report.batches],
     ['tap', 'taps', report.taps],
     ['vessel', 'vessels', report.vessels],
     ['reading', 'readings', report.readings],
     ['pour', 'pours', report.pours]
-  ]) {
+  ]
+  for (const [one, many, counts] of categories) {
     if (!counts?.failed) continue
     const total = counts.failed + counts.restored
     // The noun agrees with the total, not the failure count: "1 of 17 devices",
@@ -288,7 +300,7 @@ const MAX_PROBLEMS_SHOWN = 5
  * Name what was rejected and why, capped so a file with hundreds of bad batches
  * still gives a readable message. Returns '' when the report carries no detail.
  */
-function describeProblems(report) {
+function describeProblems(report: Pick<RestoreReport, 'problems'> | null | undefined) {
   const problems = report?.problems ?? []
   if (!problems.length) return ''
   const shown = problems.slice(0, MAX_PROBLEMS_SHOWN)
@@ -302,7 +314,7 @@ function describeProblems(report) {
   return text
 }
 
-async function runRestore(fn, releaseBusy = global.acquireBusy()) {
+async function runRestore(fn: () => Promise<RestoreReport>, releaseBusy = global.acquireBusy()) {
   global.clearMessages()
   restoreProgress.value = 0
   try {
@@ -332,12 +344,13 @@ async function runRestore(fn, releaseBusy = global.acquireBusy()) {
     logError('BackupView.runRestore()', error)
     // Restore throws messages written for the brewer (wrong file type, nothing
     // changed, ...); show them rather than a bare "failed".
-    global.messageError = error?.message ? `Restore failed: ${error.message}` : 'Restore failed'
+    global.messageError =
+      error instanceof Error && error.message ? `Restore failed: ${error.message}` : 'Restore failed'
   }
   finishRestore(releaseBusy)
 }
 
-function finishRestore(releaseBusy) {
+function finishRestore(releaseBusy: () => void) {
   global.restoreInProgress = false
   releaseBusy()
   restoreInProgress.value = false
@@ -362,7 +375,7 @@ function restore() {
   document.getElementById('confirmRestore')?.click()
 }
 
-const confirmRestoreCallback = (result) => {
+const confirmRestoreCallback = (result: boolean) => {
   logDebug('BackupView.confirmRestoreCallback()', result)
   if (result) performRestore()
 }

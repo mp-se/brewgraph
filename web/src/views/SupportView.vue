@@ -28,6 +28,11 @@ import { logDebug, logError } from '@/ui'
 // The BLE scanner posts every format to ingest, so BLE devices are ordinary devices —
 // last-seen and readings live on the device pages, with history this dump never had.
 // There is no BLE panel or `ble` array here.
+interface SelfTestEntry {
+  name: string
+  value: string | number
+}
+
 const logData = ref<Record<string, Record<string, string | number>>>({})
 
 onMounted(() => {
@@ -37,14 +42,14 @@ onMounted(() => {
     .then((res) => {
       return res.json()
     })
-    .then((json) => {
+    .then((json: { log: SelfTestEntry[] }) => {
       json.log.forEach((entry) => {
         const [, deviceid, attribute] = entry.name.split('_')
         if (!logData.value[deviceid]) logData.value[deviceid] = {}
         let value = entry.value
         if (attribute === 'start' || attribute === 'last') {
           // Convert to 'YYYY-MM-DD HH:mm' format (assume value is a Unix timestamp in seconds)
-          const date = new Date(value * 1000)
+          const date = new Date(Number(value) * 1000)
           const pad = (n: number) => n.toString().padStart(2, '0')
           value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
         }

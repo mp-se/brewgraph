@@ -92,7 +92,6 @@ def test_every_get_response_datetime_has_a_utc_marker(app_client):
         f"/batches/{ids['batch']}/temp", f"/batches/{ids['batch']}/temp/chart",
         f"/batches/{ids['batch']}/pressure", f"/batches/{ids['batch']}/pressure/chart",
         f"/batches/{ids['batch']}/fermentation-steps", f"/batches/{ids['batch']}/notes",
-        f"/batches/{ids['batch']}/vessels",
         "/devices", f"/devices/{ids['device']}", "/taps", f"/taps/{ids['tap']}",
         "/vessels", f"/vessels/{ids['vessel']}", f"/vessels/{ids['vessel']}/pours",
         f"/vessels/{ids['vessel']}/temp", f"/vessels/{ids['vessel']}/pressure",

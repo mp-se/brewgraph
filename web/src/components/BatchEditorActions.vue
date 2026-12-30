@@ -98,7 +98,13 @@ import BatchBeerXmlImportFragment from '@/fragments/BatchBeerXmlImportFragment.v
 import BatchBrewersFriendImportFragment from '@/fragments/BatchBrewersFriendImportFragment.vue'
 import BatchBrewfatherLinkFragment from '@/fragments/BatchBrewfatherLinkFragment.vue'
 import BatchBrewfatherRefreshFragment from '@/fragments/BatchBrewfatherRefreshFragment.vue'
-import type { BrewersFriendBatchFields, RefreshableFields } from '@brewgraph/core'
+import type {
+  BeerXmlImport,
+  BrewersFriendBatchFields,
+  RefreshableFields,
+  YeastSource
+} from '@brewgraph/core'
+import type { StoredBrewfatherBatch } from '@/modules/brewfatherStore'
 
 interface Props {
   disabled?: boolean
@@ -157,11 +163,11 @@ const hints = computed(() =>
 defineEmits<{
   archive: []
   unarchive: []
-  imported: [batch: unknown]
-  linked: [batch: unknown]
+  imported: [batch: BeerXmlImport]
+  linked: [batch: StoredBrewfatherBatch]
   cleared: []
   'brewers-friend-imported': [fields: BrewersFriendBatchFields]
-  refreshed: [result: { fields: Partial<RefreshableFields>; batch: unknown; yeastSource: unknown }]
+  refreshed: [result: { fields: Partial<RefreshableFields>; batch: unknown; yeastSource: YeastSource }]
 }>()
 </script>
 

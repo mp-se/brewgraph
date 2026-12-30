@@ -8,6 +8,8 @@
 # See LICENSE for details.
 
 """Gravity ingestion — GravityMon and iSpindel payloads."""
+from datetime import UTC, datetime
+
 from fastapi.responses import Response
 from starlette.exceptions import HTTPException
 
@@ -15,17 +17,14 @@ from core.enums import IngestionErrorReason
 from core.events import notify_clients
 from oss.extensions.tenant import DEFAULT_TENANT_ID
 from oss.jobs.gravity_forward import enqueue_forward
-from oss.services.ingestion import UnstorableValueError
+from oss.services.ingestion import GravityHistory, UnstorableValueError
 
 from ._shared import IngestContext, _check_device_request_quota, log_dropped_fields
 
 
-async def _process_gravity(
-    payload: dict,
-    ctx: IngestContext,
-    device_type: str = "gravitymon",
-) -> Response:
-    """Core gravity processing logic (shared across endpoints)."""
+def _resolve_gravity_device(payload: dict, ctx: IngestContext, device_type: str):
+    """Find the device a gravity payload names, record that it was seen and log the fields
+    the wire schema dropped. An unknown device is answered with a 401."""
     token = payload.get("token") or None
     _check_device_request_quota(token)
     device_id = payload.get("ID") if device_type == "ispindel" else payload.get("id")
@@ -42,6 +41,43 @@ async def _process_gravity(
     # Liveness is recorded for any request that names a registered device, whatever the answer.
     ctx.ingestion_svc.stamp_device_last_seen(device)
     log_dropped_fields(ctx, device_type, device, payload.pop("dropped_fields", []))
+    return device
+
+
+async def _process_gravity_history(
+    payload: dict,
+    ctx: IngestContext,
+    device_type: str = "gravitymon",
+) -> Response:
+    """Store the readings of a GravityMon history payload.
+
+    ``payload["readings"]`` holds the parsed ``(age, reading)`` pairs. The per-device
+    request interval is not a throttle here: a reading too close to a stored one is skipped
+    and the request is still answered 200."""
+    device = _resolve_gravity_device(payload, ctx, device_type)
+    history = GravityHistory(payload["readings"], datetime.now(UTC), payload.get("interval"))
+    result = ctx.ingestion_svc.ingest_gravity_history(
+        device, device_type, history, ctx.auth.ingest_interval_seconds
+    )
+    if result.current is not None:
+        if result.current.gravity is not None:
+            ctx.background_tasks.add_task(
+                ctx.ingestion_svc.trigger_dry_hops, result.batch.id, result.current.gravity
+            )
+        ctx.background_tasks.add_task(enqueue_forward, device.id, DEFAULT_TENANT_ID)
+    if result.stored:
+        ctx.background_tasks.add_task(notify_clients, "batch", "create", result.batch.id,
+                                       DEFAULT_TENANT_ID, source="gravity")
+    return Response(content="", status_code=200)
+
+
+async def _process_gravity(
+    payload: dict,
+    ctx: IngestContext,
+    device_type: str = "gravitymon",
+) -> Response:
+    """Core gravity processing logic (shared across endpoints)."""
+    device = _resolve_gravity_device(payload, ctx, device_type)
     try:
         with ctx.throttle_budget(device.id, ctx.auth.ingest_interval_seconds):
             batch, reading = ctx.ingestion_svc.ingest_gravity(device, device_type, payload)

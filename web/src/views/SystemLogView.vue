@@ -107,7 +107,7 @@ import {
 } from '@/modules/ui'
 
 // Severity badge colour: errors red, warnings yellow, info cyan, everything else (debug, unknown) grey.
-function levelBadgeClass(level) {
+function levelBadgeClass(level: string | null | undefined) {
   switch (String(level || '').toUpperCase()) {
     case 'CRITICAL':
     case 'FATAL':

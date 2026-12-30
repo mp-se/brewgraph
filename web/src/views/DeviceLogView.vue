@@ -139,6 +139,11 @@ import router from '@/modules/router'
 const deviceSelected = ref('')
 const deviceOptions = ref<{ label: string; value: string }[]>([])
 const deviceLog = ref<string[]>([])
+interface SelfTestEntry {
+  name: string
+  value: string | number
+}
+
 const logStatusData = ref<Record<string, Record<string, string | number>>>({})
 const canLoadOlder = ref(false)
 const nextLogChunk = ref({ generation: 0, before: 0 })
@@ -259,14 +264,14 @@ onMounted(() => {
     .then((res) => {
       return res.json()
     })
-    .then((json) => {
+    .then((json: { log: SelfTestEntry[] }) => {
       json.log.forEach((entry) => {
         const [, deviceid, attribute] = entry.name.split('_')
         if (!logStatusData.value[deviceid]) logStatusData.value[deviceid] = {}
         let value = entry.value
         if (attribute === 'start' || attribute === 'last') {
-          const date = new Date(value * 1000)
-          const pad = (n) => n.toString().padStart(2, '0')
+          const date = new Date(Number(value) * 1000)
+          const pad = (n: number) => n.toString().padStart(2, '0')
           value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
         }
         logStatusData.value[deviceid][attribute] = value
@@ -292,7 +297,7 @@ async function updateDeviceLogList() {
     logDebug('DeviceLogView.updateDeviceLogList()', res.status)
     if (!res.ok) throw res
     const json = await res.json()
-    json.forEach((chipId) => {
+    json.forEach((chipId: string) => {
       if (!chipId.endsWith('.log.1')) {
         chipId = chipId.replace('.log', '')
         deviceStore.deviceList.forEach((device) => {

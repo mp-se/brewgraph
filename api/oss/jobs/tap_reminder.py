@@ -74,7 +74,7 @@ async def task_tap_line_reminder() -> None:
         interval_days = (
             settings.tap_line_cleaning_interval_days if settings else _DEFAULT_INTERVAL_DAYS
         )
-        taps = db.scalars(select(Tap)).all()
+        taps = db.scalars(select(Tap).where(Tap.deleted_at.is_(None))).all()
         for tap in taps:
             days_overdue = _days_overdue(tap, now, interval_days)
             if days_overdue is None or _recently_reminded(db, tap, now):

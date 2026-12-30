@@ -321,7 +321,7 @@ describe('BatchListView.vue', () => {
     await wrapper.vm.archiveBatch(1, 'B1')
     expect(batchStoreMock.archiveBatch).toHaveBeenCalledWith(1)
     expect(batchStoreMock.processEvent).toHaveBeenCalledWith('update', 1)
-    expect(globalMock.messageSuccess).toBe('Archived batch')
+    expect(globalMock.messageSuccess).toBe('Archived batch, devices freed')
 
     await wrapper.vm.unarchiveBatch(2)
     expect(batchStoreMock.unarchiveBatch).toHaveBeenCalledWith(2)

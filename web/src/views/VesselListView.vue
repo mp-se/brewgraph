@@ -210,6 +210,7 @@
 import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import type { StorageVessel } from '@/modules/classes'
+import type { StoredVessel } from '@/modules/vesselStore'
 import { global, vesselStore, batchStore } from '@/modules/pinia'
 import {
   VESSEL_TYPE_KEG,
@@ -276,18 +277,18 @@ const paginatedFilteredVesselList = computed(() => {
   return list.slice(start, start + ITEMS_PER_PAGE)
 })
 
-function goToPage(page) {
+function goToPage(page: number) {
   const clamped = Math.max(1, Math.min(page, totalPages.value))
   currentPage.value = clamped
 }
 
-function volumeProgress(v) {
+function volumeProgress(v: StoredVessel) {
   if (!v.totalVolume || v.totalVolume === 0) return 0
   return Math.max(0, Math.min(100, Number(((v.volumeRemaining / v.totalVolume) * 100).toFixed(0))))
 }
 
-function statusBadgeClass(status) {
-  const map = {
+function statusBadgeClass(status: string) {
+  const map: Record<string, string> = {
     clean: 'app-badge app-badge--secondary',
     filled: 'app-badge app-badge--warning',
     serving: 'app-badge app-badge--positive'
@@ -295,7 +296,7 @@ function statusBadgeClass(status) {
   return map[status] ?? 'app-badge app-badge--secondary'
 }
 
-function getBatchIdForRoute(batchId) {
+function getBatchIdForRoute(batchId: unknown) {
   if (batchId == null) return null
   const id = String(batchId).trim()
   if (!id || id === 'undefined' || id === 'null') return null
@@ -331,14 +332,14 @@ watch([statusFilter, batchFilter], () => {
   currentPage.value = 1
 })
 
-function deleteVessel(id, name) {
+function deleteVessel(id: string, name: string) {
   logDebug('VesselListView.deleteVessel()', id)
   confirmDeleteId.value = id
   confirmDeleteMessage.value = `Do you want to delete vessel "${name}"? This cannot be undone.`
   document.getElementById('deleteVessel')?.click()
 }
 
-const confirmDeleteCallback = async (result) => {
+const confirmDeleteCallback = async (result: boolean) => {
   logDebug('VesselListView.confirmDeleteCallback()', result)
   if (result) {
     global.clearMessages()

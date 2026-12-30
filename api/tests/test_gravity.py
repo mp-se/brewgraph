@@ -253,6 +253,78 @@ def test_gravity_invalid_cursor(app_client):
     assert r.status_code == 400
 
 
+def _post_timed_readings(app_client, batch_id, count):
+    """Insert `count` readings one hour apart, oldest first; return their gravities."""
+    readings = []
+    for i in range(count):
+        d = GRAVITY_DATA.copy()
+        d["batchId"] = batch_id
+        d["gravity"] = round(1.050 - i * 0.001, 3)
+        d["angle"] = 30.0 + i
+        d["createdAt"] = (datetime.now(UTC) - timedelta(hours=count - i)).isoformat()
+        readings.append(d)
+    app_client.post(f"/batches/{batch_id}/gravity/bulk", json=readings, headers=headers)
+    return [r["gravity"] for r in readings]
+
+
+def test_gravity_order_defaults_to_oldest_first(app_client):
+    """Without `order` the readings come oldest first; `order=asc` is the same."""
+    test_init()
+    batch_id = _create_batch(app_client)
+    gravities = _post_timed_readings(app_client, batch_id, 3)
+
+    default = app_client.get(f"/batches/{batch_id}/gravity", headers=headers).json()["items"]
+    asc = app_client.get(f"/batches/{batch_id}/gravity?order=asc", headers=headers).json()["items"]
+    assert [i["gravity"] for i in default] == gravities
+    assert [i["id"] for i in asc] == [i["id"] for i in default]
+
+
+def test_gravity_order_desc_is_newest_first(app_client):
+    """`order=desc` returns the newest reading first and exposes angle, temperature, createdAt."""
+    test_init()
+    batch_id = _create_batch(app_client)
+    gravities = _post_timed_readings(app_client, batch_id, 3)
+
+    r = app_client.get(f"/batches/{batch_id}/gravity?order=desc", headers=headers)
+    assert r.status_code == 200
+    items = r.json()["items"]
+    assert [i["gravity"] for i in items] == list(reversed(gravities))
+    assert items[0]["angle"] == 32.0
+    assert items[0]["temperature"] == 20.0
+    assert "createdAt" in items[0]
+
+
+def test_gravity_order_desc_cursor_continues_downwards(app_client):
+    """The cursor from a descending page continues descending without repeats or gaps."""
+    test_init()
+    batch_id = _create_batch(app_client)
+    gravities = _post_timed_readings(app_client, batch_id, 5)
+
+    first = app_client.get(
+        f"/batches/{batch_id}/gravity?order=desc&limit=2", headers=headers
+    ).json()
+    assert first["hasMore"] is True
+    second = app_client.get(
+        f"/batches/{batch_id}/gravity?order=desc&limit=2&cursor={first['nextCursor']}",
+        headers=headers,
+    ).json()
+    third = app_client.get(
+        f"/batches/{batch_id}/gravity?order=desc&limit=2&cursor={second['nextCursor']}",
+        headers=headers,
+    ).json()
+    assert third["hasMore"] is False
+    seen = [i["gravity"] for page in (first, second, third) for i in page["items"]]
+    assert seen == list(reversed(gravities))
+
+
+def test_gravity_invalid_order(app_client):
+    """An `order` other than asc or desc is rejected with 422."""
+    test_init()
+    batch_id = _create_batch(app_client)
+    r = app_client.get(f"/batches/{batch_id}/gravity?order=sideways", headers=headers)
+    assert r.status_code == 422
+
+
 def test_update_gravity_not_found(app_client):
     """PATCH /batches/{id}/gravity/{bad_id} returns 404 when reading does not exist."""
     test_init()

@@ -13,7 +13,9 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    PrivateAttr,
     StrictFloat,
+    ValidationError,
     model_validator,
 )
 
@@ -164,6 +166,58 @@ class GravityIngestRequest(_IngestBase):
                   self.battery_percent, self.rssi, self.velocity)
         if all(value is None for value in values):
             raise ValueError("at least one measurement is required")
+        return self
+
+
+class GravityHistoryIngestRequest(_IngestBase):
+    """GravityMon payload carrying a list of readings, each with its age in seconds.
+
+    The top-level fields apply to every reading and win over the same field in a reading.
+    ``parsed_readings`` holds one ``(age, payload)`` pair per usable reading, ``payload``
+    having the shape a flat GravityMon payload dumps to.
+    """
+
+    MAX_READINGS: ClassVar[int] = 200
+
+    name: Any = None
+    id: _Identifier = Field(default=None, validation_alias=AliasChoices("id", "ID"))
+    token: Optional[str] = None
+    interval: Any = None
+    temp_units: _TempUnit = "C"
+    gravity_unit: _GravityUnit = Field(alias="gravity-unit")
+    readings: list[Any] = Field(min_length=1, max_length=MAX_READINGS)
+    _parsed_readings: list[tuple[float, dict]] = PrivateAttr(default_factory=list)
+
+    @property
+    def parsed_readings(self) -> list[tuple[float, dict]]:
+        """The usable readings with a valid age, in the order they were sent."""
+        return self._parsed_readings
+
+    @model_validator(mode="after")
+    def parse_readings(self) -> "GravityHistoryIngestRequest":
+        """Parse every reading as a flat payload; at least one must carry a measurement."""
+        shared = {"name": self.name, "id": self.id, "token": self.token,
+                  "interval": self.interval, "temp_units": self.temp_units,
+                  "gravity-unit": self.gravity_unit}
+        dropped = set(self.dropped_fields)
+        usable = 0
+        for item in self.readings:
+            if not isinstance(item, dict):
+                continue
+            fields = {key: value for key, value in item.items()
+                      if value is not None and key != "dropped_fields"}
+            try:
+                reading = GravityIngestRequest.model_validate({**fields, **shared})
+            except ValidationError:
+                continue
+            usable += 1
+            dropped.update(reading.dropped_fields)
+            age = 0.0 if "age" not in item else finite_float(item["age"])
+            if age is not None and age >= 0:
+                self._parsed_readings.append((age, reading.model_dump(by_alias=True)))
+        if not usable:
+            raise ValueError("at least one reading with a measurement is required")
+        self.dropped_fields = sorted(dropped)
         return self
 
 
